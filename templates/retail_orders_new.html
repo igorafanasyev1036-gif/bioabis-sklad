@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Новый заказ{% endblock %}
+{% block head %}
+<style>
+    main.container { max-width: none; }
+    .table-wrap { overflow-x: auto; margin: 16px 0; }
+    .batch-table { width: 100%; min-width: 1280px; border-collapse: collapse; font-size: 13px; }
+    .batch-table th, .batch-table td { border: 1px solid #ccc; padding: 4px 6px; vertical-align: middle; }
+    .batch-table th { background: #2d5a3d; color: #fff; font-weight: 600; text-align: center; white-space: nowrap; }
+    .batch-table td input[type="text"], .batch-table td input[type="number"] {
+        width: 100%; min-width: 72px; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border: 1px solid #aaa; border-radius: 4px;
+    }
+    .batch-table td select {
+        width: 100%; min-width: 120px; max-width: 220px; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border: 1px solid #aaa; border-radius: 4px;
+    }
+    .batch-table tbody tr:hover { background: #f5f9f5; }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .hint { color: #555; font-size: 13px; max-width: 900px; line-height: 1.45; }
+    .col-num { font-weight: 400; opacity: 0.85; font-size: 11px; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Новый заказ{% if fixed_retail_chain %} — {{ fixed_retail_chain }}{% endif %}</h2>
+<p style="margin-bottom: 12px;"><a href="{{ url_for('retail_orders_list') }}" class="btn btn-secondary">← Все заказы</a></p>
+{% if error %}
+<p style="background:#fff3cd;border:1px solid #e0c36a;padding:10px 14px;border-radius:6px;margin-bottom:14px;">{{ error }}</p>
+{% endif %}
+
+<div class="toolbar">
+    <button type="button" class="btn btn-secondary" id="btnAddRows">+ 10 пустых строк</button>
+    <span class="hint">Чтобы сохранить строку, должны быть заполнены <strong>все</strong> ячейки этой строки. Таблица как в Excel: выделите ячейку и вставьте (<strong>Ctrl+V</strong>) фрагмент из Excel. Порядок столбцов как в шапке (1 → 10). Даты: <code>ДД.ММ.ГГГГ</code>, <code>ГГГГ-ММ-ДД</code> или число Excel. Название РЦ при сохранении приводится к виду «РЦ Тула» (лишнее слово «резервный» убирается). Склад учёта определяется по названию в колонке «Склад отгр.».</span>
+</div>
+
+<form method="post" action="{{ url_for('retail_orders_new') }}" id="batchForm" novalidate>
+    <div class="table-wrap">
+        <table class="batch-table" id="batchTable">
+            <thead>
+                <tr>
+                    <th style="width:7%;">Дата заказа <span class="col-num">1</span></th>
+                    <th style="width:7%;">Номер <span class="col-num">2</span></th>
+                    <th style="width:8%;">Склад отгр. <span class="col-num">3</span></th>
+                    <th style="width:9%;">РЦ <span class="col-num">4</span></th>
+                    <th style="width:7%;">Дата отгр. <span class="col-num">5</span></th>
+                    <th style="width:7%;">Дата прихода <span class="col-num">6</span></th>
+                    <th style="width:16%;">Позиция <span class="col-num">7</span></th>
+                    <th style="width:6%;">Вес, кг <span class="col-num">8</span></th>
+                    <th style="width:6%;">Цена <span class="col-num">9</span></th>
+                    <th style="width:8%;">Логистика <span class="col-num">10</span></th>
+                </tr>
+            </thead>
+            <tbody id="batchBody">
+                {% if batch_rows %}
+                {% for r in batch_rows %}
+                <tr class="batch-row">
+                    <td><input type="text" name="order_date" class="cell-inp" value="{{ r.order_date }}" autocomplete="off" placeholder="Дата"></td>
+                    <td><input type="text" name="order_number" class="cell-inp" value="{{ r.order_number }}" autocomplete="off" placeholder="Номер"></td>
+                    <td><input type="text" name="shipment_warehouse" class="cell-inp" value="{{ r.shipment_warehouse }}" autocomplete="off"></td>
+                    <td><input type="text" name="dc_name" class="cell-inp" value="{{ r.dc_name }}" autocomplete="off"></td>
+                    <td><input type="text" name="shipment_date" class="cell-inp" value="{{ r.shipment_date }}" autocomplete="off" placeholder="Дата"></td>
+                    <td><input type="text" name="arrival_date" class="cell-inp" value="{{ r.arrival_date }}" autocomplete="off" placeholder="Дата"></td>
+                    <td><input type="text" name="product_name" class="cell-inp" value="{{ r.product_name }}" autocomplete="off" placeholder="Товар"></td>
+                    <td><input type="text" name="weight_kg" class="cell-inp" value="{{ r.weight_kg }}" inputmode="decimal" autocomplete="off" placeholder="0"></td>
+                    <td><input type="text" name="position_price" class="cell-inp" value="{{ r.position_price }}" inputmode="decimal" autocomplete="off" placeholder="0"></td>
+                    <td><input type="text" name="logistics_type" class="cell-inp" value="{{ r.logistics_type }}" autocomplete="off"></td>
+                </tr>
+                {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+    <p style="margin-top: 16px;">
+        <button type="submit" class="btn">Сохранить строки</button>
+    </p>
+</form>
+
+<template id="batchRowTpl">
+    <tr class="batch-row">
+        <td><input type="text" name="order_date" class="cell-inp" autocomplete="off" placeholder="Дата"></td>
+        <td><input type="text" name="order_number" class="cell-inp" autocomplete="off" placeholder="Номер"></td>
+        <td><input type="text" name="shipment_warehouse" class="cell-inp" autocomplete="off"></td>
+        <td><input type="text" name="dc_name" class="cell-inp" autocomplete="off"></td>
+        <td><input type="text" name="shipment_date" class="cell-inp" autocomplete="off" placeholder="Дата"></td>
+        <td><input type="text" name="arrival_date" class="cell-inp" autocomplete="off" placeholder="Дата"></td>
+        <td><input type="text" name="product_name" class="cell-inp" autocomplete="off" placeholder="Товар"></td>
+        <td><input type="text" name="weight_kg" class="cell-inp" inputmode="decimal" autocomplete="off" placeholder="0"></td>
+        <td><input type="text" name="position_price" class="cell-inp" inputmode="decimal" autocomplete="off" placeholder="0"></td>
+        <td><input type="text" name="logistics_type" class="cell-inp" autocomplete="off"></td>
+    </tr>
+</template>
+
+<script>
+(function() {
+    var NUM_COLS = 10;
+    var tpl = document.getElementById('batchRowTpl');
+    var body = document.getElementById('batchBody');
+
+    function addBatchRow() {
+        body.appendChild(tpl.content.cloneNode(true));
+    }
+
+    function addBatchRows(n) {
+        for (var i = 0; i < n; i++) addBatchRow();
+    }
+
+    function setCell(tr, colIdx, rawVal) {
+        var val = rawVal != null ? String(rawVal).trim() : '';
+        var td = tr.cells[colIdx];
+        if (!td) return;
+        var inp = td.querySelector('input');
+        if (inp) inp.value = val;
+    }
+
+    function parseMatrix(text) {
+        var lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+        var rows = [];
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (line === '' && i === lines.length - 1) continue;
+            rows.push(line.split('\t'));
+        }
+        return rows.filter(function(row) {
+            return row.some(function(c) { return String(c).trim() !== ''; });
+        });
+    }
+
+    function isGridClipboard(text) {
+        return text.indexOf('\t') !== -1 || text.indexOf('\n') !== -1 || text.indexOf('\r') !== -1;
+    }
+
+    body.addEventListener('paste', function(e) {
+        var el = e.target;
+        if (!el.closest || !el.closest('#batchBody')) return;
+        if (!el.matches('input, select')) return;
+        var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+        if (!text || !isGridClipboard(text)) return;
+        e.preventDefault();
+        var matrix = parseMatrix(text);
+        if (!matrix.length) return;
+        var td = el.closest('td');
+        var tr = td.closest('tr');
+        var startCol = td.cellIndex;
+        var startRow = Array.prototype.indexOf.call(body.children, tr);
+        if (startRow < 0) return;
+        var curRow = startRow;
+        for (var r = 0; r < matrix.length; r++) {
+            while (curRow >= body.children.length) addBatchRow();
+            var targetRow = body.children[curRow];
+            var row = matrix[r];
+            for (var c = 0; c < row.length && startCol + c < NUM_COLS; c++) {
+                setCell(targetRow, startCol + c, row[c]);
+            }
+            curRow++;
+        }
+    });
+
+    document.getElementById('btnAddRows').onclick = function() { addBatchRows(10); };
+
+    if (!body.children.length) {
+        addBatchRows(25);
+    }
+})();
+</script>
+{% endblock %}

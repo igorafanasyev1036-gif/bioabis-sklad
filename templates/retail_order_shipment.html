@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% block title %}Списание на заказ{% endblock %}
+{% block main_class %}container writeoff-history-main{% endblock %}
+{% block content %}
+<div class="writeoff-history-page">
+    <div class="writeoff-history-intro">
+        <h2>Списание на заказы</h2>
+        <p>Доступно <strong>5 строк</strong> за раз. Введите номер заказа — товар подставится из неотгруженных заказов; при нескольких позициях выберите нужную в колонке «Товар». После проведения списания снова появятся 5 пустых строк. Черновик сохраняется при переходе на другую вкладку.</p>
+    </div>
+
+    <div class="writeoff-history-tabs-wrap">
+        {% include '_retail_writeoff_tabs.html' %}
+    </div>
+
+{% if success %}
+<p style="color: #1a6b2c; font-weight: 600; margin-bottom: 16px; text-align: center;">Списание проведено.</p>
+{% endif %}
+
+{% if error %}
+<p class="error" style="white-space: pre-wrap; max-width: 52rem; margin-left: auto; margin-right: auto;">{{ error }}</p>
+{% endif %}
+
+{% if admin_pick_warehouse %}
+<div class="card excel-sheet writeoff-history-sheet writeoff-history-picker">
+    <div style="padding: 20px 20px 8px; text-align: center;">
+        <h3 style="margin: 0 0 6px; font-size: 1.1rem; font-weight: 600;">Выберите склад</h3>
+        <p style="margin: 0; color: #5a6570; font-size: 0.92rem;">Списание ведётся в разрезе склада</p>
+    </div>
+    <div class="table-wrap">
+    <table class="excel-grid">
+        <thead>
+            <tr>
+                <th>Склад</th>
+                <th style="width: 180px;">Действие</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for w in warehouses %}
+            <tr>
+                <td>{{ w.name }}</td>
+                <td><a href="{{ url_for('retail_order_shipment', warehouse_id=w.id) }}" class="btn" style="padding:8px 16px;font-size:13px;">Открыть</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% else %}
+
+{% if is_admin and warehouses and selected_warehouse_id %}
+<div class="writeoff-history-bar">
+    <p><strong>Склад:</strong>
+        {% for w in warehouses %}
+        {% if w.id == selected_warehouse_id %}<strong>{{ w.name }}</strong>{% else %}<a href="{{ url_for('retail_order_shipment', warehouse_id=w.id) }}" style="margin-left: 6px; margin-right: 6px; color: #2d5a3d; font-weight: 500;">{{ w.name }}</a>{% endif %}
+        {% if not loop.last %}<span style="color:#ccc;">|</span>{% endif %}
+        {% endfor %}
+    </p>
+</div>
+{% endif %}
+
+<form method="post" id="shipment-form" class="writeoff-history-sheet card excel-sheet" style="padding: 0 !important; margin-bottom: 1rem;">
+    {% if is_admin %}<input type="hidden" name="warehouse_id" value="{{ selected_warehouse_id }}">{% endif %}
+    <div style="padding: 16px 18px 12px; border-bottom: 1px solid #e4eaee; background: #fafcfb;">
+        <label for="ship_date" style="display: inline-block; margin-right: 10px; font-weight: 600; font-size: 14px;">Дата списания</label>
+        <input type="date" id="ship_date" name="ship_date" value="{{ today }}" required style="padding: 8px 12px; border: 1px solid #bfbfbf; border-radius: 6px; font-size: 14px;">
+    </div>
+    <div class="table-wrap">
+    <table class="excel-grid writeoff-history-grid writeoff-shipment-entry">
+        <thead>
+            <tr>
+                <th class="col-num">№</th>
+                <th>Номер заказа</th>
+                <th>Товар</th>
+                <th>Номер партии</th>
+                <th class="col-num">Вес, кг</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in prefill %}
+            <tr>
+                <td class="num">{{ loop.index }}</td>
+                <td><input type="text" name="row_order_{{ loop.index0 }}" value="{{ row.order }}" autocomplete="off" placeholder="Номер из заказа" class="js-ship-order"></td>
+                <td class="js-ship-product-cell" data-row="{{ loop.index0 }}" data-prefill-line="{{ row.line_id }}">
+                    <div class="js-ship-product-mount"></div>
+                </td>
+                <td><input type="text" name="row_party_{{ loop.index0 }}" value="{{ row.party }}" autocomplete="off" placeholder="В1 или 1"></td>
+                <td class="num"><input type="text" name="row_weight_{{ loop.index0 }}" value="{{ row.weight }}" inputmode="decimal" placeholder="0"></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <div style="padding: 16px 18px; text-align: center;">
+        <button type="submit" class="btn">Провести списание</button>
+    </div>
+</form>
+
+<p style="text-align: center; color: #5a6570; font-size: 0.9rem; max-width: 40rem; margin: 0 auto 24px; line-height: 1.5;">
+    После ввода номера заказа перейдите к следующей ячейке — товар подгрузится автоматически. Данные в таблице помнятся при переключении на «Историю» или другой раздел.
+</p>
+
+<script>
+(function () {
+    var WH_ID = {{ selected_warehouse_id | tojson }};
+    var API_URL = {{ url_for('api_retail_order_lines_by_number') | tojson }};
+    var ROW_COUNT = {{ entry_row_count | default(5) }};
+    var SHOULD_RESTORE_DRAFT = {{ (not error and not success) | tojson }};
+    var STORAGE_KEY = 'bioabis_shipment_draft_v1_' + String(WH_ID);
+
+    {% if success %}
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    {% endif %}
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function collectDraft() {
+        var shipEl = document.getElementById('ship_date');
+        var rows = [];
+        var i;
+        for (i = 0; i < ROW_COUNT; i++) {
+            var oIn = document.querySelector('input[name="row_order_' + i + '"]');
+            var pIn = document.querySelector('input[name="row_party_' + i + '"]');
+            var wIn = document.querySelector('input[name="row_weight_' + i + '"]');
+            var hid = document.querySelector('input[name="row_line_id_' + i + '"]');
+            var sel = document.querySelector('select[name="row_line_id_' + i + '"]');
+            var lid = '';
+            if (hid) lid = hid.value || '';
+            else if (sel) lid = sel.value || '';
+            rows.push({
+                order: (oIn && oIn.value) ? oIn.value.trim() : '',
+                line_id: lid,
+                party: (pIn && pIn.value) ? pIn.value.trim() : '',
+                weight: (wIn && wIn.value) ? wIn.value.trim() : ''
+            });
+        }
+        return {
+            ship_date: shipEl && shipEl.value ? shipEl.value : '',
+            rows: rows
+        };
+    }
+
+    var saveTimer;
+    function scheduleSaveDraft() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () {
+            try {
+                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(collectDraft()));
+            } catch (err) {}
+        }, 320);
+    }
+
+    function restoreDraftFromStorage() {
+        try {
+            var raw = sessionStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            var data = JSON.parse(raw);
+            if (!data.rows || !data.rows.length) return;
+            var shipEl = document.getElementById('ship_date');
+            if (shipEl && data.ship_date) shipEl.value = data.ship_date;
+            var i;
+            for (i = 0; i < ROW_COUNT && i < data.rows.length; i++) {
+                var r = data.rows[i];
+                var oIn = document.querySelector('input[name="row_order_' + i + '"]');
+                var pIn = document.querySelector('input[name="row_party_' + i + '"]');
+                var wIn = document.querySelector('input[name="row_weight_' + i + '"]');
+                var cell = document.querySelector('.js-ship-product-cell[data-row="' + i + '"]');
+                if (oIn && r.order) oIn.value = r.order;
+                if (pIn && r.party !== undefined) pIn.value = r.party;
+                if (wIn && r.weight !== undefined) wIn.value = r.weight;
+                if (cell && r.line_id) cell.setAttribute('data-prefill-line', r.line_id);
+            }
+            for (i = 0; i < ROW_COUNT; i++) {
+                var ordIn = document.querySelector('input[name="row_order_' + i + '"]');
+                if (ordIn && ordIn.value.trim()) refreshRow(i);
+            }
+        } catch (e) {}
+    }
+
+    function mountProduct(rowIdx, rows, prefillId) {
+        var cell = document.querySelector('.js-ship-product-cell[data-row="' + rowIdx + '"]');
+        if (!cell) return;
+        var mount = cell.querySelector('.js-ship-product-mount');
+        mount.innerHTML = '';
+        if (!rows || rows.length === 0) return;
+
+        if (rows.length === 1) {
+            var r = rows[0];
+            mount.innerHTML =
+                '<input type="hidden" name="row_line_id_' + rowIdx + '" value="' + r.id + '">' +
+                '<span class="writeoff-shipment-product-label">' + escapeHtml(r.product_display) + '</span>';
+            scheduleSaveDraft();
+            return;
+        }
+
+        var html = '<select name="row_line_id_' + rowIdx + '" class="js-ship-line-select" required>';
+        html += '<option value="">— выберите товар —</option>';
+        rows.forEach(function (r) {
+            html += '<option value="' + r.id + '">' + escapeHtml(r.product_display) + ' (ост. ' + r.remaining_kg + ' кг)</option>';
+        });
+        html += '</select>';
+        mount.innerHTML = html;
+        var sel = mount.querySelector('select');
+        if (prefillId && sel) sel.value = String(prefillId);
+        if (sel) {
+            sel.addEventListener('change', scheduleSaveDraft);
+        }
+        scheduleSaveDraft();
+    }
+
+    function refreshRow(rowIdx) {
+        var orderInput = document.querySelector('input[name="row_order_' + rowIdx + '"]');
+        var cell = document.querySelector('.js-ship-product-cell[data-row="' + rowIdx + '"]');
+        if (!orderInput || !cell) return;
+        var mount = cell.querySelector('.js-ship-product-mount');
+        var prefillLine = cell.getAttribute('data-prefill-line') || '';
+        var onum = orderInput.value.trim();
+        mount.innerHTML = '';
+        if (!onum) {
+            cell.removeAttribute('data-prefill-line');
+            scheduleSaveDraft();
+            return;
+        }
+
+        var url = API_URL + '?order_number=' + encodeURIComponent(onum);
+        if (WH_ID !== null && WH_ID !== undefined && WH_ID !== '') {
+            url += '&warehouse_id=' + encodeURIComponent(WH_ID);
+        }
+
+        fetch(url).then(function (res) { return res.json(); }).then(function (data) {
+            if (!data.ok || !data.rows || data.rows.length === 0) {
+                mount.innerHTML = '<span class="writeoff-shipment-product-hint">Нет открытой позиции с этим номером</span>';
+                cell.removeAttribute('data-prefill-line');
+                scheduleSaveDraft();
+                return;
+            }
+            mountProduct(rowIdx, data.rows, prefillLine);
+            cell.removeAttribute('data-prefill-line');
+        }).catch(function () {
+            mount.innerHTML = '<span class="writeoff-shipment-product-hint">Ошибка запроса</span>';
+            scheduleSaveDraft();
+        });
+    }
+
+    var form = document.getElementById('shipment-form');
+    if (form) {
+        form.addEventListener('input', scheduleSaveDraft);
+        form.addEventListener('change', scheduleSaveDraft);
+    }
+
+    if (SHOULD_RESTORE_DRAFT) {
+        restoreDraftFromStorage();
+    }
+    {% if error %}
+    scheduleSaveDraft();
+    {% endif %}
+
+    document.querySelectorAll('input.js-ship-order').forEach(function (inp) {
+        var m = inp.name.match(/row_order_(\d+)/);
+        var idx = m ? parseInt(m[1], 10) : 0;
+        inp.addEventListener('blur', function () { refreshRow(idx); });
+        inp.addEventListener('change', function () { refreshRow(idx); });
+    });
+
+    if (!SHOULD_RESTORE_DRAFT) {
+        document.querySelectorAll('.js-ship-product-cell').forEach(function (cell) {
+            var idx = parseInt(cell.getAttribute('data-row'), 10);
+            var ord = document.querySelector('input[name="row_order_' + idx + '"]');
+            if (ord && ord.value.trim()) {
+                refreshRow(idx);
+            }
+        });
+    }
+})();
+</script>
+
+{% endif %}
+</div>
+{% endblock %}

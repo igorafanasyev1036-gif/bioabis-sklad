@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Приход товара{% endblock %}
+{% block head %}
+<style>
+    /* Только ширина ~в 1,5 раза: колонка была max-width 400px → 600px */
+    #step1 .form-row.form-col { max-width: 600px; }
+    #step1 .form-group input[type="text"],
+    #step1 .form-group input[type="number"] { width: 100%; box-sizing: border-box; }
+    /* Блок «вес паллета» был 200px → 300px */
+    #step2 .incoming-pallet-wrap { max-width: 300px; }
+    /* Колонка «Товар» в таблице — шире для длинных названий */
+    #step2 table td:first-child input.product { min-width: 300px; width: 100%; box-sizing: border-box; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Приход товара (машина на склад)</h2>
+<form method="post" action="{{ url_for('incoming') }}">
+    <input type="hidden" name="date" value="{{ today }}">
+    <div id="step1" class="wizard-step">
+        <div class="card">
+            <h3>Шаг 1 — Данные по машине и водителю</h3>
+            <p style="color:#555; margin-bottom:16px;">Заполните все поля, затем станет доступна кнопка «Далее». Если машина или водитель уже вводились — начните вводить номер машины или ФИО и перейдите в другое поле: остальные данные подставятся автоматически.</p>
+            <div class="form-row form-col">
+                <div class="form-group">
+                    <label>ФИО водителя *</label>
+                    <input type="text" name="driver_name" class="step1-req" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="form-group">
+                    <label>Телефон водителя *</label>
+                    <input type="text" name="driver_phone" class="step1-req" autocomplete="off" inputmode="tel">
+                </div>
+                <div class="form-group">
+                    <label>Марка машины *</label>
+                    <input type="text" name="car_brand" class="step1-req" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label>Номер машины *</label>
+                    <input type="text" name="car_number" class="step1-req" autocomplete="off" autocapitalize="characters">
+                </div>
+                <div class="form-group">
+                    <label>Номер прицепа *</label>
+                    <input type="text" name="trailer_number" class="step1-req" autocomplete="off" autocapitalize="characters">
+                </div>
+            </div>
+        </div>
+        <p><button type="button" id="btnNext" class="btn" disabled>Далее →</button></p>
+    </div>
+
+    <div id="step2" class="wizard-step" style="display:none;">
+        <div class="card">
+            <h3>Шаг 2 — Товар и вес (брутто)</h3>
+        <p>Введите <strong>вес паллета один раз</strong> — он подставится ко всем строкам. <strong>Товар</strong> введите один раз в первой строке — при нажатии Enter после брутто в новой строке название подставится само. Другой товар — меняете в нужной строке и дальше вводите только вес брутто. <strong>Enter</strong> в поле брутто — переход к брутто следующей строки.</p>
+        <div class="form-group incoming-pallet-wrap" style="margin-bottom:16px;">
+            <label>Вес паллета, кг (один раз на весь приход)</label>
+            <input type="number" name="pallet_kg" id="pallet_kg" step="0.01" min="0" value="0" placeholder="18">
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Брутто, кг</th>
+                    <th>Нетто, кг</th>
+                    <th style="width:70px;">Удалить</th>
+                </tr>
+            </thead>
+            <tbody id="items">
+                <tr>
+                    <td><input type="text" name="item_product_0" class="product" placeholder="Морковь" autocomplete="off"><input type="hidden" name="item_tare_0" class="tare" value="0"></td>
+                    <td><input type="number" name="item_gross_0" class="gross" step="0.01" min="0" placeholder="0"></td>
+                    <td class="net-cell"><span class="net-val">0.00</span></td>
+                    <td><button type="button" class="btn-del" title="Удалить строку">✕</button></td>
+                </tr>
+            </tbody>
+            <tfoot>
+                <tr class="total-row">
+                    <th>Итого</th>
+                    <th id="totalGross">0.00</th>
+                    <th id="totalNet">0.00</th>
+                    <th></th>
+                </tr>
+            </tfoot>
+        </table>
+        <p style="margin-top:12px;"><button type="button" class="btn btn-secondary" onclick="addRow()">+ Ещё строка (паллета)</button></p>
+        </div>
+        <p>
+            <button type="button" id="btnBack" class="btn btn-secondary">← Назад</button>
+            <button type="submit" class="btn" style="margin-left:8px;">Сохранить приход</button>
+        </p>
+    </div>
+</form>
+
+<script>
+function checkStep1() {
+    var inputs = document.querySelectorAll('#step1 .step1-req');
+    var ok = true;
+    for (var i = 0; i < inputs.length; i++) {
+        if (!inputs[i].value || !inputs[i].value.trim()) { ok = false; break; }
+    }
+    document.getElementById('btnNext').disabled = !ok;
+}
+document.querySelectorAll('#step1 .step1-req').forEach(function(inp) {
+    inp.addEventListener('input', checkStep1);
+    inp.addEventListener('change', checkStep1);
+});
+checkStep1();
+function goToStep2() {
+    document.getElementById('step1').style.display = 'none';
+    document.getElementById('step2').style.display = 'block';
+    document.getElementById('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function applyNormalizeDriverName(thenLoadLast) {
+    var inp = document.querySelector('input[name="driver_name"]');
+    if (!inp) return;
+    var v = inp.value.trim();
+    if (!v) {
+        if (thenLoadLast) loadLastPartyByDriver();
+        return;
+    }
+    fetch('{{ url_for("api_normalize_driver_name") }}?q=' + encodeURIComponent(v))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data && data.normalized) inp.value = data.normalized;
+            if (typeof checkStep1 === 'function') checkStep1();
+            if (thenLoadLast) loadLastPartyByDriver();
+        })
+        .catch(function() {
+            if (thenLoadLast) loadLastPartyByDriver();
+        });
+}
+document.getElementById('btnNext').onclick = function() {
+    if (this.disabled) return;
+    var inp = document.querySelector('input[name="driver_name"]');
+    if (!inp || !inp.value.trim()) {
+        goToStep2();
+        return;
+    }
+    fetch('{{ url_for("api_normalize_driver_name") }}?q=' + encodeURIComponent(inp.value.trim()))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data && data.normalized) inp.value = data.normalized;
+            if (typeof checkStep1 === 'function') checkStep1();
+            goToStep2();
+        })
+        .catch(goToStep2);
+};
+document.getElementById('btnBack').onclick = function() {
+    document.getElementById('step2').style.display = 'none';
+    document.getElementById('step1').style.display = 'block';
+    document.getElementById('step1').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+function getPallet() { return parseFloat(document.getElementById('pallet_kg').value) || 0; }
+function updateRow(r) {
+    var gross = parseFloat(r.querySelector('.gross').value) || 0;
+    var tare = parseFloat(r.querySelector('.tare').value) || 0;
+    var net = Math.max(0, gross - getPallet() - tare);
+    r.querySelector('.net-val').textContent = net.toFixed(2);
+}
+function updateTotals() {
+    var rows = document.querySelectorAll('#items tr');
+    var sumG = 0, sumT = 0, sumN = 0;
+    rows.forEach(function(r) {
+        var g = parseFloat(r.querySelector('.gross').value) || 0;
+        var t = parseFloat(r.querySelector('.tare').value) || 0;
+        var n = Math.max(0, g - getPallet() - t);
+        sumG += g; sumT += t; sumN += n;
+    });
+    document.getElementById('totalGross').textContent = sumG.toFixed(2);
+    document.getElementById('totalNet').textContent = sumN.toFixed(2);
+}
+function refreshAll() {
+    document.querySelectorAll('#items tr').forEach(updateRow);
+    updateTotals();
+}
+document.getElementById('pallet_kg').oninput = refreshAll;
+document.getElementById('items').addEventListener('input', function() { refreshAll(); });
+document.getElementById('items').addEventListener('click', function(e) {
+    if (e.target.classList.contains('btn-del')) {
+        var row = e.target.closest('tr');
+        if (!row) return;
+        var tbody = document.getElementById('items');
+        if (tbody.rows.length <= 1) return;
+        row.remove();
+        refreshAll();
+    }
+});
+function addRow() {
+    var t = document.getElementById('items');
+    var i = t.rows.length;
+    var prevProduct = '';
+    if (i > 0) {
+        var prev = t.rows[i - 1].querySelector('.product');
+        if (prev) prevProduct = prev.value || '';
+    }
+    var r = t.insertRow();
+    r.innerHTML = '<td><input type="text" name="item_product_' + i + '" class="product" placeholder="Товар" value="' + (prevProduct.replace(/"/g, '&quot;')) + '" autocomplete="off"><input type="hidden" name="item_tare_' + i + '" class="tare" value="0"></td>' +
+        '<td><input type="number" name="item_gross_' + i + '" class="gross" step="0.01" min="0"></td>' +
+        '<td class="net-cell"><span class="net-val">0.00</span></td>' +
+        '<td><button type="button" class="btn-del" title="Удалить строку">✕</button></td>';
+    refreshAll();
+    r.querySelector('.gross').focus();
+}
+(function() {
+    var form = document.querySelector('form');
+    if (!form) return;
+    form.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
+        if (e.target.classList.contains('gross')) {
+            e.preventDefault();
+            var row = e.target.closest('tr');
+            var nextRow = row ? row.nextElementSibling : null;
+            if (nextRow) {
+                var nextGross = nextRow.querySelector('input.gross');
+                if (nextGross) { nextGross.focus(); return; }
+            }
+            addRow();
+            return;
+        }
+        var inputs = form.querySelectorAll('input:not([type="hidden"]), select');
+        var idx = [].indexOf.call(inputs, e.target);
+        if (idx < 0) return;
+        e.preventDefault();
+        if (idx < inputs.length - 1) {
+            inputs[idx + 1].focus();
+        } else {
+            addRow();
+        }
+    });
+})();
+function formatPlate(s) {
+    if (!s) return '';
+    s = s.replace(/\s/g, '').toUpperCase();
+    if (!s) return '';
+    var res = s[0];
+    for (var i = 1; i < s.length; i++) {
+        var p = s[i-1], c = s[i];
+        var pLetter = /[A-Za-zА-Яа-яЁё]/.test(p);
+        var cLetter = /[A-Za-zА-Яа-яЁё]/.test(c);
+        if (pLetter !== cLetter) res += ' ';
+        res += c;
+    }
+    return res;
+}
+document.querySelector('input[name="car_number"]') && document.querySelector('input[name="car_number"]').addEventListener('blur', function() {
+    this.value = formatPlate(this.value);
+});
+function formatTrailer(s) {
+    if (!s) return '';
+    s = s.replace(/\s/g, '').toUpperCase();
+    var letters = s.replace(/\d/g, '').slice(0, 2);
+    var digits = s.replace(/\D/g, '').slice(0, 6);
+    if (!letters) return digits;
+    if (digits.length <= 4) return letters + (digits ? ' ' + digits : '');
+    return letters + ' ' + digits.slice(0, 4) + ' ' + digits.slice(4, 6);
+}
+document.querySelector('input[name="trailer_number"]') && document.querySelector('input[name="trailer_number"]').addEventListener('blur', function() {
+    this.value = formatTrailer(this.value);
+});
+function formatPhone(s) {
+    if (!s) return '';
+    var digits = s.replace(/\D/g, '');
+    if (digits.length === 10 && digits[0] === '9') digits = '8' + digits;
+    else if (digits.length === 11 && digits[0] === '7') digits = '8' + digits.slice(1);
+    if (digits.length > 11) digits = digits.slice(0, 11);
+    if (digits.length === 11 && digits[0] === '8')
+        return digits[0] + '-' + digits.slice(1,4) + '-' + digits.slice(4,7) + '-' + digits.slice(7,9) + '-' + digits.slice(9,11);
+    return digits || s;
+}
+document.querySelector('input[name="driver_phone"]') && document.querySelector('input[name="driver_phone"]').addEventListener('blur', function() {
+    this.value = formatPhone(this.value);
+});
+function loadLastPartyByCar() {
+    var car = document.querySelector('input[name="car_number"]').value.trim();
+    if (car.length < 2) return;
+    fetch('/api/last-party?car_number=' + encodeURIComponent(car))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d && d.driver_name !== undefined) {
+                if (d.driver_name) document.querySelector('input[name="driver_name"]').value = d.driver_name;
+                if (d.driver_phone) document.querySelector('input[name="driver_phone"]').value = d.driver_phone;
+                if (d.car_brand) document.querySelector('input[name="car_brand"]').value = d.car_brand;
+                if (d.car_number) document.querySelector('input[name="car_number"]').value = d.car_number;
+                if (d.trailer_number) document.querySelector('input[name="trailer_number"]').value = d.trailer_number;
+                if (typeof checkStep1 === 'function') checkStep1();
+            }
+        });
+}
+function loadLastPartyByDriver() {
+    var driver = document.querySelector('input[name="driver_name"]').value.trim();
+    if (driver.length < 2) return;
+    fetch('/api/last-party?driver_name=' + encodeURIComponent(driver))
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d && d.driver_name !== undefined) {
+                if (d.driver_name) document.querySelector('input[name="driver_name"]').value = d.driver_name;
+                if (d.driver_phone) document.querySelector('input[name="driver_phone"]').value = d.driver_phone;
+                if (d.car_brand) document.querySelector('input[name="car_brand"]').value = d.car_brand;
+                if (d.car_number) document.querySelector('input[name="car_number"]').value = d.car_number;
+                if (d.trailer_number) document.querySelector('input[name="trailer_number"]').value = d.trailer_number;
+                if (typeof checkStep1 === 'function') checkStep1();
+            }
+        });
+}
+document.querySelector('input[name="car_number"]') && document.querySelector('input[name="car_number"]').addEventListener('blur', function() {
+    loadLastPartyByCar();
+});
+document.querySelector('input[name="driver_name"]') && document.querySelector('input[name="driver_name"]').addEventListener('blur', function() {
+    applyNormalizeDriverName(true);
+});
+(function() {
+    var carBrandInput = document.querySelector('input[name="car_brand"]');
+    if (!carBrandInput) return;
+    function applyNormalize() {
+        var v = carBrandInput.value.trim();
+        if (!v) return;
+        fetch('{{ url_for("api_normalize_car_brand") }}?q=' + encodeURIComponent(v))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.normalized) carBrandInput.value = data.normalized;
+            });
+    }
+    carBrandInput.addEventListener('blur', applyNormalize);
+    carBrandInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            applyNormalize();
+            document.querySelector('input[name="car_number"]').focus();
+        }
+    });
+})();
+</script>
+{% endblock %}

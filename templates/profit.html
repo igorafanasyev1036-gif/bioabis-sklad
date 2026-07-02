@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Прибыль по заказам{% endblock %}
+{% block head %}
+<style>
+    main.container { max-width: none; }
+    .table-wrap { overflow-x: auto; margin: 16px 0; width: 100%; max-width: 100%; }
+    .admin-table { width: 100%; min-width: 2100px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+    .admin-table th, .admin-table td { border: 1px solid #ccc; padding: 8px 10px; text-align: center; vertical-align: middle; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+    .admin-table th { background: #2d5a3d; color: #fff; }
+    .admin-table th .filter-wrap { display: block; margin-top: 4px; }
+    .admin-table th select.filter { width: 100%; max-width: 140px; padding: 2px 4px; font-size: 12px; margin: 0 auto; }
+    .admin-table td.money { text-align: right; font-variant-numeric: tabular-nums; }
+    .admin-table td.editable { cursor: text; background: #fafefa; }
+    .admin-table td.editable:focus { outline: 2px solid #2d5a3d; background: #fff; }
+    .sum-card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px 14px; display: inline-flex; gap: 18px; flex-wrap: wrap; margin: 8px 0 14px; }
+    .sum-card b { color: #1f4c2f; }
+    .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .toolbar .hint { color: #555; font-size: 13px; }
+    .row-hidden { display: none; }
+    .negative { color: #b30000; font-weight: 600; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Прибыль по заказам на сети</h2>
+<div class="toolbar">
+    <span class="hint">Порядок: по дате прихода. Выручка = вес × цена продажи. Прибыль = выручка − (закупка + исходящая логистика + прочие расходы).</span>
+</div>
+
+<div class="sum-card">
+    <span>Выручка: <b id="sumRevenue">{{ "%.2f"|format(total_revenue or 0) }}</b> руб</span>
+    <span>Затраты: <b id="sumCosts">{{ "%.2f"|format(total_costs or 0) }}</b> руб</span>
+    <span>Прибыль: <b id="sumProfit">{{ "%.2f"|format(total_profit or 0) }}</b> руб</span>
+</div>
+
+<div class="table-wrap">
+    <table class="admin-table" id="profitTable">
+        <thead>
+            <tr>
+                <th style="width:6%;">Дата прихода <div class="filter-wrap"><select class="filter" data-col="0"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Номер заказа <div class="filter-wrap"><select class="filter" data-col="1"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Торг. сеть <div class="filter-wrap"><select class="filter" data-col="2"><option value="">—</option></select></div></th>
+                {% if is_admin %}
+                <th style="width:7%;">Склад (учёт) <div class="filter-wrap"><select class="filter" data-col="3"><option value="">—</option></select></div></th>
+                {% endif %}
+                <th style="width:9%;">Позиция <div class="filter-wrap"><select class="filter" data-col="{{ 4 if is_admin else 3 }}"><option value="">—</option></select></div></th>
+                <th style="width:5%;">Вес, кг</th>
+                <th style="width:6%;">Цена, руб/кг</th>
+                <th style="width:7%;">Выручка, руб</th>
+                <th style="width:8%;">Закупка, руб/кг<br>(ред.)</th>
+                <th style="width:8%;">Закупка, руб</th>
+                <th style="width:8%;">Исх. логистика, руб</th>
+                <th style="width:8%;">Прочие, руб<br>(ред.)</th>
+                <th style="width:8%;">Все затраты, руб</th>
+                <th style="width:8%;">Прибыль, руб</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr data-row data-order-id="{{ r.id }}">
+                <td>{{ (r.arrival_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ r.order_number or "—" }}</td>
+                <td>{{ r.retail_chain or "—" }}</td>
+                {% if is_admin %}<td>{{ r.warehouse_name or "—" }}</td>{% endif %}
+                <td>{{ r.product_name | format_product }}</td>
+                <td class="weight">{{ "%.2f"|format(r.weight_kg or 0) }}</td>
+                <td class="sell">{{ "%.2f"|format(r.position_price or 0) }}</td>
+                <td class="money revenue">{{ "%.2f"|format(r.revenue_total or 0) }}</td>
+                <td contenteditable="true" tabindex="0" class="editable num purchase-edit" data-field="purchase_price_per_kg">{{ "%.2f"|format(r.purchase_price_per_kg or 0) }}</td>
+                <td class="money purchase-total">{{ "%.2f"|format(r.purchase_cost_total or 0) }}</td>
+                <td class="money outgoing">{{ "%.2f"|format(r.outgoing_logistics_price or 0) }}</td>
+                <td contenteditable="true" tabindex="0" class="editable num other-edit" data-field="other_costs_total">{{ "%.2f"|format(r.other_costs_total or 0) }}</td>
+                <td class="money costs">{{ "%.2f"|format(r.costs_total or 0) }}</td>
+                <td class="money profit{% if (r.profit_total or 0) < 0 %} negative{% endif %}">{{ "%.2f"|format(r.profit_total or 0) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 14 if is_admin else 13 }}" style="text-align:center; color:#666;">Пока нет строк заказов.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+(function() {
+    var table = document.getElementById('profitTable');
+    var tbody = table && table.querySelector('tbody');
+    if (!tbody) return;
+
+    function toNum(v) {
+        return parseFloat(String(v || '').replace(/\s/g, '').replace(',', '.')) || 0;
+    }
+    function fmt(v) {
+        return toNum(v).toFixed(2);
+    }
+
+    function buildFilters() {
+        table.querySelectorAll('select.filter').forEach(function(sel) {
+            var c = parseInt(sel.getAttribute('data-col'), 10);
+            if (isNaN(c)) return;
+            var values = new Set();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[c];
+                if (cell && cell.textContent) values.add(cell.textContent.trim());
+            });
+            var opts = ['<option value="">—</option>'];
+            Array.from(values).sort().forEach(function(v) {
+                opts.push('<option value="' + String(v).replace(/"/g, '&quot;') + '">' + v + '</option>');
+            });
+            sel.innerHTML = opts.join('');
+        });
+    }
+    buildFilters();
+
+    table.querySelectorAll('select.filter').forEach(function(sel) {
+        sel.addEventListener('change', function() {
+            var col = parseInt(this.getAttribute('data-col'), 10);
+            var val = this.value.trim();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[col];
+                var match = !val || (cell && cell.textContent.trim() === val);
+                tr.classList.toggle('row-hidden', !match);
+            });
+        });
+    });
+
+    function recalcRow(tr) {
+        var weight = toNum((tr.querySelector('.weight') || {}).textContent);
+        var sell = toNum((tr.querySelector('.sell') || {}).textContent);
+        var purchasePerKg = toNum((tr.querySelector('.purchase-edit') || {}).textContent);
+        var outgoing = toNum((tr.querySelector('.outgoing') || {}).textContent);
+        var other = toNum((tr.querySelector('.other-edit') || {}).textContent);
+        var revenue = weight * sell;
+        var purchaseTotal = weight * purchasePerKg;
+        var costs = purchaseTotal + outgoing + other;
+        var profit = revenue - costs;
+        tr.querySelector('.revenue').textContent = fmt(revenue);
+        tr.querySelector('.purchase-total').textContent = fmt(purchaseTotal);
+        tr.querySelector('.costs').textContent = fmt(costs);
+        var profitCell = tr.querySelector('.profit');
+        profitCell.textContent = fmt(profit);
+        profitCell.classList.toggle('negative', profit < 0);
+    }
+
+    function recalcTotals() {
+        var rev = 0, cst = 0, prf = 0;
+        tbody.querySelectorAll('tr[data-row]:not(.row-hidden)').forEach(function(tr) {
+            rev += toNum((tr.querySelector('.revenue') || {}).textContent);
+            cst += toNum((tr.querySelector('.costs') || {}).textContent);
+            prf += toNum((tr.querySelector('.profit') || {}).textContent);
+        });
+        document.getElementById('sumRevenue').textContent = fmt(rev);
+        document.getElementById('sumCosts').textContent = fmt(cst);
+        document.getElementById('sumProfit').textContent = fmt(prf);
+    }
+    recalcTotals();
+
+    function saveEditable(cell) {
+        var tr = cell.closest('tr');
+        if (!tr) return;
+        var orderId = parseInt(tr.getAttribute('data-order-id'), 10);
+        var field = cell.getAttribute('data-field');
+        if (!orderId || !field) return;
+        var num = toNum(cell.textContent);
+        cell.textContent = fmt(num);
+        recalcRow(tr);
+        recalcTotals();
+        fetch('{{ url_for("api_profit_update") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_row_id: orderId, field: field, value: num })
+        }).then(function(res) { return res.json(); }).then(function(data) {
+            if (!data.ok) console.warn('Прибыль: ошибка сохранения', data);
+        });
+    }
+
+    tbody.querySelectorAll('td[contenteditable="true"]').forEach(function(cell) {
+        cell.addEventListener('blur', function() { saveEditable(this); });
+        cell.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            saveEditable(this);
+            var tr = this.closest('tr');
+            var nextTr = tr ? tr.nextElementSibling : null;
+            while (nextTr && nextTr.classList && nextTr.classList.contains('row-hidden')) nextTr = nextTr.nextElementSibling;
+            if (nextTr && nextTr.cells) {
+                var colIdx = [].indexOf.call(tr.cells, this);
+                var nextCell = nextTr.cells[colIdx];
+                if (nextCell && (nextCell.contentEditable === 'true' || nextCell.getAttribute('contenteditable') === 'true')) nextCell.focus();
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

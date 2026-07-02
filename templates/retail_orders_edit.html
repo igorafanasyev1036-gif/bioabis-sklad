@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Редактирование заказа{% endblock %}
+{% block head %}
+<style>
+    main.container { max-width: none; }
+    .table-wrap { overflow-x: auto; margin: 16px 0; }
+    .batch-table { width: 100%; min-width: 1280px; border-collapse: collapse; font-size: 13px; }
+    .batch-table th, .batch-table td { border: 1px solid #ccc; padding: 4px 6px; vertical-align: middle; }
+    .batch-table th { background: #2d5a3d; color: #fff; font-weight: 600; text-align: center; white-space: nowrap; }
+    .batch-table td input[type="text"], .batch-table td input[type="number"] {
+        width: 100%; min-width: 72px; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border: 1px solid #aaa; border-radius: 4px;
+    }
+    .err { background: #fff3cd; border: 1px solid #e0c36a; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Редактирование заказа{% if fixed_retail_chain %} — {{ fixed_retail_chain }}{% endif %}</h2>
+<div class="toolbar">
+    <a href="{{ url_for('retail_orders_list') }}" class="btn btn-secondary">← Все заказы</a>
+</div>
+{% if error %}
+<p class="err">{{ error }}</p>
+{% endif %}
+<form method="post" action="{{ url_for('retail_orders_edit', order_id=order.id) }}">
+    <div class="table-wrap">
+        <table class="batch-table">
+            <thead>
+                <tr>
+                    <th style="width:7%;">Дата заказа</th>
+                    <th style="width:7%;">Номер</th>
+                    <th style="width:8%;">Склад отгр.</th>
+                    <th style="width:9%;">РЦ</th>
+                    <th style="width:7%;">Дата отгр.</th>
+                    <th style="width:7%;">Дата прихода</th>
+                    <th style="width:16%;">Позиция</th>
+                    <th style="width:6%;">Вес, кг</th>
+                    <th style="width:6%;">Цена</th>
+                    <th style="width:8%;">Логистика</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><input type="text" name="order_date" value="{{ display_row.order_date }}" autocomplete="off" required></td>
+                    <td><input type="text" name="order_number" value="{{ display_row.order_number }}" autocomplete="off" required></td>
+                    <td><input type="text" name="shipment_warehouse" value="{{ display_row.shipment_warehouse }}" autocomplete="off" required></td>
+                    <td><input type="text" name="dc_name" value="{{ display_row.dc_name }}" autocomplete="off" required></td>
+                    <td><input type="text" name="shipment_date" value="{{ display_row.shipment_date }}" autocomplete="off" required></td>
+                    <td><input type="text" name="arrival_date" value="{{ display_row.arrival_date }}" autocomplete="off" required></td>
+                    <td><input type="text" name="product_name" value="{{ display_row.product_name }}" autocomplete="off" required></td>
+                    <td><input type="text" name="weight_kg" value="{{ display_row.weight_kg }}" inputmode="decimal" autocomplete="off" required></td>
+                    <td><input type="text" name="position_price" value="{{ display_row.position_price }}" inputmode="decimal" autocomplete="off" required></td>
+                    <td><input type="text" name="logistics_type" value="{{ display_row.logistics_type }}" autocomplete="off" required></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p style="margin-top: 16px;">
+        <button type="submit" class="btn">Сохранить</button>
+    </p>
+</form>
+{% endblock %}

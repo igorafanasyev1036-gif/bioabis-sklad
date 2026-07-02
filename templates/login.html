@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — BIOABIS SYSTEMS</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: #f0f2f5; color: #1a1a1a; }
+        .header { background: #2d5a3d; color: #fff; padding: 12px 24px; }
+        .header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .container { max-width: 400px; margin: 0 auto; padding: 24px; }
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 24px; margin-bottom: 20px; }
+        .card h2 { margin-top: 0; color: #2d5a3d; }
+        .error { color: #c00; margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: 500; }
+        input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; width: 100%; margin-bottom: 12px; }
+        .form-group { margin-bottom: 16px; }
+        .btn { display: inline-block; padding: 10px 20px; background: #2d5a3d; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .btn:hover { background: #234a30; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>BIOABIS SYSTEMS</h1>
+    </header>
+    <main class="container">
+        <div class="card">
+            <h2>Вход</h2>
+            {% if already_logged_in %}
+            <p style="background:#fff8e6;border:1px solid #e6d08c;padding:10px 12px;border-radius:6px;margin-bottom:14px;font-size:14px;">
+                {% if logged_in_as_admin %}Вы вошли как <strong>администратор</strong>.{% else %}Вы вошли как <strong>склад</strong>.{% endif %}
+                Чтобы войти под другой учётной записью (например, новым складом), введите логин и пароль ниже — произойдёт переключение. Или <a href="{{ url_for('logout') }}">выйдите</a> и войдите снова.
+            </p>
+            {% endif %}
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <form method="post" action="{{ url_for('login') }}">
+                <div class="form-group">
+                    <label for="login">Логин</label>
+                    <input type="text" id="login" name="login" required placeholder="Логин склада">
+                </div>
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password" required placeholder="Пароль">
+                </div>
+                <button type="submit" class="btn">Войти</button>
+            </form>
+            <p style="margin-top: 16px; font-size: 14px; line-height: 1.6;">
+                <a href="{{ url_for('register') }}" style="color: #2d5a3d;">Зарегистрировать новый склад</a>
+                {% if warehouse_count is defined and warehouse_count == 0 %}
+                <br><span style="color:#666;">Складов в системе пока нет — используйте ссылку выше или войдите как администратор и добавьте склад из меню.</span>
+                {% endif %}
+                <br><a href="{{ url_for('register_user') }}" style="color: #2d5a3d;">Зарегистрировать нового пользователя</a>
+                {% if admin_count is defined and admin_count == 0 and warehouse_count is defined and warehouse_count > 0 %}
+                <br><a href="{{ url_for('register_admin') }}" style="color: #2d5a3d;">Создать учётную запись администратора</a>
+                {% endif %}
+            </p>
+        </div>
+    </main>
+</body>
+</html>

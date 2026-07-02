@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация склада — BIOABIS SYSTEMS</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: #f0f2f5; color: #1a1a1a; }
+        .header { background: #2d5a3d; color: #fff; padding: 12px 24px; }
+        .header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .container { max-width: 600px; margin: 0 auto; padding: 24px; }
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 24px; margin-bottom: 20px; }
+        .card h2 { margin-top: 0; color: #2d5a3d; }
+        .error { color: #c00; margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: 500; }
+        input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; width: 100%; margin-bottom: 12px; }
+        .form-group { margin-bottom: 16px; }
+        .btn { display: inline-block; padding: 10px 20px; background: #2d5a3d; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .btn:hover { background: #234a30; }
+        .hint { font-size: 12px; color: #666; margin-top: 2px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>BIOABIS SYSTEMS — Регистрация склада</h1>
+    </header>
+    <main class="container">
+        <div class="card">
+            <h2>Первая регистрация склада</h2>
+            <p>Укажите данные склада и учётную запись для входа. Все поля с юридическими данными можно заполнить по закону РФ.</p>
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <form method="post" action="{{ url_for('register') }}">
+                <div class="form-group">
+                    <label for="name">Название склада *</label>
+                    <input type="text" id="name" name="name" required placeholder="Например: Склад Москва">
+                </div>
+                <div class="form-group">
+                    <label for="address">Адрес склада</label>
+                    <input type="text" id="address" name="address" placeholder="Город, улица, дом">
+                </div>
+                <div class="form-group">
+                    <label for="inn">ИНН</label>
+                    <input type="text" id="inn" name="inn" placeholder="10 или 12 цифр">
+                </div>
+                <div class="form-group">
+                    <label for="kpp">КПП</label>
+                    <input type="text" id="kpp" name="kpp" placeholder="9 цифр">
+                </div>
+                <div class="form-group">
+                    <label for="ogrn">ОГРН / ОГРНИП</label>
+                    <input type="text" id="ogrn" name="ogrn" placeholder="13 или 15 цифр">
+                </div>
+                <div class="form-group">
+                    <label for="legal_name">Полное наименование организации (юр. лицо)</label>
+                    <input type="text" id="legal_name" name="legal_name" placeholder="ООО «Название»">
+                </div>
+                <div class="form-group">
+                    <label for="legal_address">Юридический адрес</label>
+                    <input type="text" id="legal_address" name="legal_address" placeholder="По учредительным документам">
+                </div>
+                <div class="form-group">
+                    <label for="bank_details">Банковские реквизиты</label>
+                    <input type="text" id="bank_details" name="bank_details" placeholder="Р/с, банк, БИК, К/с">
+                    <span class="hint">Расчётный счёт, название банка, БИК, корр. счёт — при необходимости</span>
+                </div>
+                <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+                <div class="form-group">
+                    <label for="login">Логин для входа *</label>
+                    <input type="text" id="login" name="login" required placeholder="Уникальный логин склада">
+                </div>
+                <div class="form-group">
+                    <label for="password">Пароль *</label>
+                    <input type="password" id="password" name="password" required placeholder="Не менее 6 символов" minlength="6">
+                </div>
+                <button type="submit" class="btn">Зарегистрировать склад</button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

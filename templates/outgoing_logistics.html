@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Исходящая логистика{% endblock %}
+{% block head %}
+<style>
+    main.container { max-width: none; }
+    .table-wrap { overflow-x: auto; margin: 16px 0; width: 100%; max-width: 100%; }
+    .admin-table { width: 100%; min-width: 2200px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+    .admin-table th, .admin-table td { border: 1px solid #ccc; padding: 8px 10px; text-align: center; vertical-align: middle; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+    .admin-table th { background: #2d5a3d; color: #fff; }
+    .admin-table th .filter-wrap { display: block; margin-top: 4px; }
+    .admin-table th select.filter { width: 100%; max-width: 140px; padding: 2px 4px; font-size: 12px; margin: 0 auto; }
+    .admin-table tbody tr[data-row]:hover { background: #f5f9f5; }
+    .admin-table .btn { padding: 6px 12px; font-size: 12px; }
+    .admin-table td[contenteditable="true"] { cursor: text; min-width: 70px; background: #fafefa; }
+    .admin-table td[contenteditable="true"]:focus { outline: 2px solid #2d5a3d; background: #fff; }
+    .search-overlay { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 100; border-radius: 8px; display: none; }
+    .search-overlay.visible { display: block; }
+    .search-overlay input { padding: 10px 14px; width: 280px; font-size: 14px; }
+    .search-overlay p { margin: 8px 0 0; color: #555; font-size: 13px; }
+    .row-hidden { display: none; }
+    .row-match { background: #fff9c4 !important; }
+    .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .toolbar .hint { color: #555; font-size: 13px; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Исходящая логистика</h2>
+<div class="toolbar">
+    <button type="button" class="btn" id="btnSearch">Поиск (Ctrl+F)</button>
+    <span class="hint">По каждой строке заказа на торговую сеть — контрагент исходящей логистики и стоимость. Список отсортирован <strong>по дате прихода</strong>. Редактирование: <strong>Enter</strong> — та же колонка, строка ниже. Добавление строк — <a href="{{ url_for('retail_orders') }}">Заказы на сети</a>.</span>
+</div>
+
+<div id="searchOverlay" class="search-overlay">
+    <label>Поиск по таблице:</label>
+    <input type="text" id="searchInput" placeholder="Введите текст...">
+    <p>Enter — найти, Esc — сбросить</p>
+</div>
+
+<div class="table-wrap">
+    <table class="admin-table" id="outgoingLogisticsTable">
+        <thead>
+            <tr>
+                <th style="width:6%;">Дата заказа <div class="filter-wrap"><select class="filter" data-col="0"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Номер заказа <div class="filter-wrap"><select class="filter" data-col="1"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Торг. сеть <div class="filter-wrap"><select class="filter" data-col="2"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Склад отгрузки <div class="filter-wrap"><select class="filter" data-col="3"><option value="">—</option></select></div></th>
+                <th style="width:10%;">Название РЦ <div class="filter-wrap"><select class="filter" data-col="4"><option value="">—</option></select></div></th>
+                {% if is_admin %}
+                <th style="width:7%;">Склад (учёт) <div class="filter-wrap"><select class="filter" data-col="5"><option value="">—</option></select></div></th>
+                {% endif %}
+                <th style="width:6%;">Дата отгрузки <div class="filter-wrap"><select class="filter" data-col="{{ 6 if is_admin else 5 }}"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Дата прихода <div class="filter-wrap"><select class="filter" data-col="{{ 7 if is_admin else 6 }}"><option value="">—</option></select></div></th>
+                <th style="width:11%;">Позиция <div class="filter-wrap"><select class="filter" data-col="{{ 8 if is_admin else 7 }}"><option value="">—</option></select></div></th>
+                <th style="width:5%;">Вес, кг <div class="filter-wrap"><select class="filter" data-col="{{ 9 if is_admin else 8 }}"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Цена поз. <div class="filter-wrap"><select class="filter" data-col="{{ 10 if is_admin else 9 }}"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Логистика (заказ) <div class="filter-wrap"><select class="filter" data-col="{{ 11 if is_admin else 10 }}"><option value="">—</option></select></div></th>
+                <th style="width:9%;">Контрагент (исх.) <div class="filter-wrap"><select class="filter" data-col="{{ 12 if is_admin else 11 }}"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Стоимость исх. <div class="filter-wrap"><select class="filter" data-col="{{ 13 if is_admin else 12 }}"><option value="">—</option></select></div></th>
+                <th style="width:5%;"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for o in orders %}
+            <tr data-row>
+                <td>{{ (o.order_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ o.order_number or "—" }}</td>
+                <td>{{ o.retail_chain or "—" }}</td>
+                <td>{{ o.shipment_warehouse or "—" }}</td>
+                <td>{{ o.dc_name or "—" }}</td>
+                {% if is_admin %}<td>{{ o.warehouse_name or "—" }}</td>{% endif %}
+                <td>{{ (o.shipment_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ (o.arrival_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ o.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(o.weight_kg or 0) }}</td>
+                <td>{{ "%.2f"|format(o.position_price or 0) }}</td>
+                <td>{{ o.logistics_type or "—" }}</td>
+                <td contenteditable="true" tabindex="0" class="out-log-editable" data-order-row-id="{{ o.id }}" data-field="outgoing_logistics_name">{{ o.outgoing_logistics_name or "" }}</td>
+                <td contenteditable="true" tabindex="0" class="out-log-editable num" data-order-row-id="{{ o.id }}" data-field="outgoing_logistics_price">{{ "%.2f"|format(o.outgoing_logistics_price or 0) }}</td>
+                <td><a href="{{ url_for('retail_orders') }}" class="btn">Заказы</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 15 if is_admin else 14 }}" style="text-align:center; color:#666;">Нет строк заказов. Добавьте их на странице <a href="{{ url_for('retail_orders') }}">Заказы на сети</a>.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+(function() {
+    var table = document.getElementById('outgoingLogisticsTable');
+    var tbody = table && table.querySelector('tbody');
+    if (!tbody) return;
+
+    function buildFilters() {
+        table.querySelectorAll('select.filter').forEach(function(sel) {
+            var c = parseInt(sel.getAttribute('data-col'), 10);
+            if (isNaN(c)) return;
+            var values = new Set();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[c];
+                if (cell && cell.textContent) values.add(cell.textContent.trim());
+            });
+            var opts = ['<option value="">—</option>'];
+            Array.from(values).sort().forEach(function(v) {
+                opts.push('<option value="' + String(v).replace(/"/g, '&quot;') + '">' + v + '</option>');
+            });
+            sel.innerHTML = opts.join('');
+        });
+    }
+    buildFilters();
+
+    table.querySelectorAll('select.filter').forEach(function(sel) {
+        sel.addEventListener('change', function() {
+            var col = parseInt(this.getAttribute('data-col'), 10);
+            var val = this.value.trim();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[col];
+                var match = !val || (cell && cell.textContent.trim() === val);
+                tr.classList.toggle('row-hidden', !match);
+            });
+        });
+    });
+
+    var btnSearch = document.getElementById('btnSearch');
+    var overlay = document.getElementById('searchOverlay');
+    var searchInput = document.getElementById('searchInput');
+    if (btnSearch && overlay && searchInput) {
+        btnSearch.onclick = function() { overlay.classList.add('visible'); searchInput.focus(); };
+        searchInput.onkeydown = function(e) {
+            if (e.key === 'Escape') {
+                overlay.classList.remove('visible');
+                this.value = '';
+                tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                    tr.classList.remove('row-hidden', 'row-match');
+                });
+            }
+            if (e.key === 'Enter') {
+                var q = this.value.trim().toLowerCase();
+                tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                    var text = tr.textContent.toLowerCase();
+                    var match = !q || text.indexOf(q) !== -1;
+                    tr.classList.toggle('row-hidden', !match);
+                    tr.classList.toggle('row-match', match && q);
+                });
+            }
+        };
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'f') { e.preventDefault(); btnSearch.click(); }
+        });
+    }
+
+    function saveOutgoingCell(cell) {
+        var oid = cell.getAttribute('data-order-row-id');
+        var field = cell.getAttribute('data-field');
+        if (!oid || !field) return;
+        var v = cell.textContent.trim();
+        var payload = { order_row_id: parseInt(oid, 10), field: field, value: v };
+        if (field === 'outgoing_logistics_price') {
+            var num = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')) || 0;
+            cell.textContent = num.toFixed(2);
+            payload.value = num;
+        }
+        fetch('{{ url_for("api_outgoing_logistics_update") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function(res) { return res.json(); }).then(function(data) {
+            if (!data.ok) console.warn('Исходящая логистика', data);
+        });
+    }
+
+    tbody.querySelectorAll('td[contenteditable="true"]').forEach(function(cell) {
+        cell.addEventListener('blur', function() {
+            var v = this.textContent.trim();
+            var field = this.getAttribute('data-field');
+            if (field === 'outgoing_logistics_name') {
+                this.textContent = v.replace(/\r|\n/g, '');
+                saveOutgoingCell(this);
+                return;
+            }
+            var num = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')) || 0;
+            if (this.classList.contains('num')) this.textContent = num.toFixed(2);
+            saveOutgoingCell(this);
+        });
+        cell.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            var field = this.getAttribute('data-field');
+            if (field === 'outgoing_logistics_name') {
+                var v = this.textContent.trim().replace(/\r|\n/g, '');
+                this.textContent = v;
+                saveOutgoingCell(this);
+            } else {
+                var num = parseFloat(String(this.textContent).replace(/\s/g, '').replace(',', '.')) || 0;
+                if (this.classList.contains('num')) this.textContent = num.toFixed(2);
+                saveOutgoingCell(this);
+            }
+            var tr = this.closest('tr');
+            var nextTr = tr ? tr.nextElementSibling : null;
+            while (nextTr && nextTr.classList && nextTr.classList.contains('row-hidden')) {
+                nextTr = nextTr.nextElementSibling;
+            }
+            if (nextTr && nextTr.cells) {
+                var colIdx = [].indexOf.call(tr.cells, this);
+                var nextCell = nextTr.cells[colIdx];
+                if (nextCell && (nextCell.contentEditable === 'true' || nextCell.getAttribute('contenteditable') === 'true')) {
+                    nextCell.focus();
+                }
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

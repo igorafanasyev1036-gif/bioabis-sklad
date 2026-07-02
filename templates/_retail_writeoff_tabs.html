@@ -1,0 +1,15 @@
+{# Вкладки: списание и журнал. Нужны: admin_pick_warehouse, selected_warehouse_id, writeoff_tab; для склада — warehouse_id из контекста. #}
+{% if not admin_pick_warehouse %}
+{% set tab_wid = selected_warehouse_id if selected_warehouse_id else warehouse_id %}
+{% if tab_wid %}
+<div class="writeoff-tabs card" style="padding:12px 16px;margin-bottom:16px;">
+  {% if is_admin %}
+  <a href="{{ url_for('retail_order_shipment', warehouse_id=tab_wid) }}" class="writeoff-tab {% if (writeoff_tab | default('shipment')) == 'shipment' %}writeoff-tab-active{% endif %}">1. Списание на заказы</a>
+  <a href="{{ url_for('retail_order_writeoff_history', warehouse_id=tab_wid) }}" class="writeoff-tab {% if (writeoff_tab | default('')) == 'history' %}writeoff-tab-active{% endif %}">2. История списаний</a>
+  {% else %}
+  <a href="{{ url_for('retail_order_shipment') }}" class="writeoff-tab {% if (writeoff_tab | default('shipment')) == 'shipment' %}writeoff-tab-active{% endif %}">1. Списание на заказы</a>
+  <a href="{{ url_for('retail_order_writeoff_history') }}" class="writeoff-tab {% if (writeoff_tab | default('')) == 'history' %}writeoff-tab-active{% endif %}">2. История списаний</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}

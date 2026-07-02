@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Заявки пользователей{% endblock %}
+{% block content %}
+<div class="card">
+    <h2 style="margin-top:0;">Заявки пользователей</h2>
+    <p style="color:#555;">Роли 1-6 регистрируются только после подтверждения администратором.</p>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>ФИО</th>
+                <th>Логин</th>
+                <th>Роль</th>
+                <th>Торговая сеть</th>
+                <th>Дата</th>
+                <th>Действие</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in pending_users %}
+            <tr>
+                <td>{{ u.id }}</td>
+                <td>{{ u.full_name }}</td>
+                <td>{{ u.login }}</td>
+                <td>{{ u.role_title }}</td>
+                <td>{{ u.retail_chain_name or '-' }}</td>
+                <td>{{ (u.created_at or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('user_approvals') }}">
+                        <input type="hidden" name="user_id" value="{{ u.id }}">
+                        <button type="submit" class="btn">Подтвердить</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" style="color:#666;">Нет заявок на подтверждение.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

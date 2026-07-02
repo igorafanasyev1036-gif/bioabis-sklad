@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Склад{% endblock %} — BIOABIS SYSTEMS</title>
+    <style>
+        * { box-sizing: border-box; }
+        :root {
+            --app-header-height: 52px;
+            --app-table-head-top: var(--app-header-height);
+            --pa-head-row1: 36px;
+        }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: #f0f2f5; color: #1a1a1a; }
+        .header {
+            background: #2d5a3d;
+            color: #fff;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+        }
+        .header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        nav a { color: #b8e0c4; text-decoration: none; margin-right: 16px; }
+        nav a:hover { color: #fff; }
+        .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+        .container-wide { max-width: 98%; width: 100%; margin: 0 auto; padding: 24px; }
+        .writeoff-tabs { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .writeoff-tab { padding: 10px 18px; border: 1px solid #bfbfbf; border-radius: 4px; text-decoration: none; color: #1a1a1a; background: #f3f3f3; font-weight: 500; font-size: 14px; }
+        .writeoff-tab:hover { background: #e5e5e5; color: #1a1a1a; }
+        .writeoff-tab-active { background: #2d5a3d !important; color: #fff !important; border-color: #234a30 !important; }
+        .writeoff-tab-active:hover { background: #234a30 !important; color: #fff !important; }
+        .excel-sheet { padding: 0; overflow-x: auto; overflow-y: visible; }
+        table.excel-grid { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+        table.excel-grid th, table.excel-grid td { border: 1px solid #bfbfbf; padding: 5px 8px; text-align: left; vertical-align: middle; }
+        table.excel-grid thead th {
+            background: #e2efd9;
+            color: #1a1a1a;
+            font-weight: 600;
+        }
+        table.excel-grid > thead > tr > th { border-bottom: 1px solid #bfbfbf; }
+        table.excel-grid tfoot td { background: #fff8e6; font-weight: 600; border: 1px solid #bfbfbf; }
+        table.excel-grid tbody tr:nth-child(even) { background: #fafafa; }
+        table.excel-grid tbody tr:hover { background: #eef5f0; }
+        table.excel-grid td.num, table.excel-grid th.col-num { text-align: right; }
+        table.excel-grid tbody th { background: #f3f3f3; font-weight: 600; }
+        table.excel-grid input[type="number"] { border: 1px solid #bfbfbf; padding: 4px 6px; border-radius: 2px; font-size: 13px; width: 100%; max-width: 6.5rem; }
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 20px; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f5f7f8; font-weight: 600; }
+        main table.admin-table,
+        main table.pa-grid,
+        main table.excel-grid,
+        main table.writeoff-history-grid {
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        /*
+          Прокрутка внутри блока: шапка колонок липнет к верху блока (top:0),
+          строки данных не перекрываются «второй» шапкой на весь экран.
+        */
+        .sklad-scroll-table {
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            max-height: calc(100vh - 12rem);
+            margin: 16px 0;
+            width: 100%;
+            max-width: 100%;
+            background: #fff;
+            border: 1px solid #d0dae3;
+            border-radius: 8px;
+        }
+        .sklad-scroll-table table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+        }
+        .sklad-scroll-table table.admin-table thead th {
+            background: #2d5a3d;
+            color: #fff;
+            box-shadow: 0 1px 0 #1e3d28;
+        }
+        .sklad-scroll-table table.writeoff-history-grid thead th {
+            background: linear-gradient(180deg, #e8f2ea 0%, #d5e8d9 100%);
+            color: #2a4535;
+            box-shadow: 0 1px 0 #8fb396;
+        }
+        .sklad-scroll-table table.pa-grid > thead {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            background: #fff;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        .sklad-scroll-table table.pa-grid thead th {
+            position: static;
+            top: auto;
+            box-shadow: none;
+        }
+        main table thead th {
+            background: #f5f7f8;
+            font-weight: 600;
+        }
+        .table-wrap:not(.sklad-scroll-table),
+        .pa-table-wrap:not(.sklad-scroll-table) {
+            overflow-x: auto;
+            overflow-y: clip;
+        }
+        .btn { display: inline-block; padding: 8px 16px; background: #2d5a3d; color: #fff; border: none; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 14px; }
+        .btn:hover { background: #234a30; }
+        .btn-secondary { background: #5a6c5d; }
+        .error { color: #c00; margin-bottom: 12px; }
+        input, select { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        label { display: block; margin-bottom: 4px; font-weight: 500; }
+        .form-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .form-row.form-col { grid-template-columns: 1fr; max-width: 400px; }
+        .form-group { margin-bottom: 12px; }
+        .auto-date { margin: 6px 0 0; color: #555; font-size: 14px; }
+        .total-row { background: #e8f0e8; font-weight: 600; }
+        .net-cell { font-weight: 500; }
+        .btn-del { padding: 4px 8px; font-size: 14px; cursor: pointer; background: #c44; color: #fff; border: none; border-radius: 4px; line-height: 1; }
+        .btn-del:hover { background: #a33; }
+        .btn-danger { background: #b33; color: #fff; }
+        .btn-danger:hover { background: #922; }
+        /* Горизонтальный скролл, закреплённый у нижнего края окна (дублирует прокрутку широких таблиц) */
+        .viewport-hscroll-track {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 18px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            background: #dde1e6;
+            border-top: 1px solid #b8c0c9;
+            z-index: 10000;
+            display: none;
+            -webkit-overflow-scrolling: touch;
+        }
+        .viewport-hscroll-track.visible { display: block; }
+        .viewport-hscroll-inner {
+            height: 1px;
+            pointer-events: none;
+        }
+        body.has-viewport-hscroll main {
+            padding-bottom: 22px;
+        }
+        /*
+          Две полосы были из‑за дубля: закреплённая снизу (.viewport-hscroll-track) + родной
+          горизонтальный скролл у .table-wrap. Скрываем только полосу прокрутки у контейнера,
+          сам overflow-x: auto сохраняется — прокрутка работает и синхронизируется со скроллом внизу.
+        */
+        .table-wrap {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .table-wrap::-webkit-scrollbar {
+            height: 0;
+        }
+        html {
+            overflow-x: hidden;
+        }
+        /* Страница «История списаний» — ровная сетка по центру */
+        main.writeoff-history-main {
+            max-width: 1180px;
+        }
+        .writeoff-history-page {
+            margin: 0 auto;
+            width: 100%;
+        }
+        .writeoff-history-intro {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            padding: 0 8px;
+        }
+        .writeoff-history-intro h2 {
+            margin: 0 0 0.45rem;
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #1a2e22;
+        }
+        .writeoff-history-intro p {
+            margin: 0 auto;
+            max-width: 28rem;
+            color: #5a6570;
+            font-size: 0.95rem;
+            line-height: 1.55;
+        }
+        .writeoff-history-tabs-wrap {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 1.35rem;
+        }
+        .writeoff-history-tabs-wrap .writeoff-tabs {
+            margin-bottom: 0;
+            border-radius: 10px;
+            border: 1px solid #dce8df;
+            box-shadow: 0 2px 10px rgba(45, 90, 61, 0.07);
+            padding: 10px 14px !important;
+        }
+        .writeoff-history-bar {
+            text-align: center;
+            padding: 14px 18px;
+            margin-bottom: 1.25rem;
+            background: linear-gradient(180deg, #f8faf9 0%, #f0f4f1 100%);
+            border: 1px solid #e2ebe4;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+        .writeoff-history-bar p {
+            margin: 0;
+            font-size: 0.95rem;
+        }
+        .writeoff-history-sheet {
+            border-radius: 12px;
+            border: 1px solid #e4eaee;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.055);
+            overflow-x: auto;
+            overflow-y: visible;
+            background: #fff;
+            margin-bottom: 1.25rem;
+            padding: 0 !important;
+        }
+        .writeoff-history-sheet .table-wrap {
+            margin: 0;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        /* Колонки по содержимому: узко при коротких данных, шире при длинных */
+        table.writeoff-history-grid {
+            table-layout: auto;
+            width: max-content;
+            max-width: 100%;
+            margin: 0 auto;
+            border-collapse: collapse;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+        table.writeoff-history-grid thead th,
+        table.writeoff-history-grid tbody td {
+            white-space: nowrap;
+        }
+        table.writeoff-history-grid thead th.col-product,
+        table.writeoff-history-grid tbody td.col-product {
+            white-space: normal;
+            min-width: 8rem;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        table.writeoff-history-grid thead th {
+            padding: 13px 10px;
+            text-align: center;
+            vertical-align: middle;
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #2a4535;
+            background: linear-gradient(180deg, #e8f2ea 0%, #d5e8d9 100%);
+            border: 1px solid #b8cdc0 !important;
+            border-bottom: 2px solid #8fb396 !important;
+        }
+        table.writeoff-history-grid tbody td {
+            padding: 12px 10px;
+            text-align: center;
+            vertical-align: middle;
+            border: 1px solid #d8dde2 !important;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        table.writeoff-history-grid tbody td.col-product {
+            text-align: center !important;
+            padding-left: 10px;
+            padding-right: 10px;
+        }
+        table.writeoff-history-grid thead th.col-product {
+            text-align: center !important;
+        }
+        /* Номер и вес: переопределяем общее правило excel-grid (.num = вправо) */
+        table.writeoff-history-grid thead th.col-num,
+        table.writeoff-history-grid tbody td.num,
+        table.writeoff-history-grid tfoot td.num {
+            text-align: center !important;
+        }
+        table.writeoff-history-grid tbody tr:nth-child(even) {
+            background: #fafcfb;
+        }
+        table.writeoff-history-grid tbody tr:hover {
+            background: #eef5f0;
+        }
+        table.writeoff-history-grid tbody td.num {
+            font-weight: 600;
+            color: #2d4a38;
+        }
+        table.writeoff-history-grid tbody td a {
+            color: #25603d;
+            font-weight: 500;
+            text-decoration: none;
+        }
+        table.writeoff-history-grid tbody td a:hover {
+            text-decoration: underline;
+        }
+        table.writeoff-history-grid tfoot td {
+            padding: 14px 12px;
+            background: linear-gradient(180deg, #fff9ec 0%, #fff3dc 100%);
+            border: 1px solid #e5d9c8 !important;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        table.writeoff-history-grid tfoot td:first-child {
+            text-align: right;
+            padding-right: 16px;
+            color: #4a4033;
+        }
+        table.writeoff-history-grid tfoot td.num {
+            text-align: center;
+            font-size: 15px;
+            color: #1a2e22;
+        }
+        .writeoff-history-empty {
+            text-align: center;
+            padding: 2.5rem 1rem !important;
+            color: #6b7280;
+            font-size: 0.95rem;
+        }
+        .writeoff-history-picker .excel-grid thead th {
+            text-align: center;
+            vertical-align: middle;
+        }
+        .writeoff-history-picker .excel-grid tbody td {
+            text-align: center;
+            vertical-align: middle;
+        }
+        .writeoff-history-picker .excel-grid tbody td:first-child {
+            text-align: left;
+            font-weight: 500;
+        }
+        /* Таблица ввода списания (те же ячейки, ширина на всю карточку) */
+        form.writeoff-history-sheet table.writeoff-history-grid.writeoff-shipment-entry {
+            width: 100%;
+            max-width: 100%;
+            margin: 0 auto;
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry thead th,
+        table.writeoff-history-grid.writeoff-shipment-entry tbody td {
+            white-space: normal;
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry tbody td:first-child {
+            text-align: center;
+            vertical-align: middle;
+            font-weight: 600;
+            color: #2d4a38;
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry tbody td input[type="text"] {
+            width: 100%;
+            min-width: 5rem;
+            border: 1px solid #c5ccd4;
+            padding: 8px 10px;
+            border-radius: 4px;
+            font-size: 13px;
+            box-sizing: border-box;
+            background: #fff;
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry tbody td input[type="text"]:focus {
+            outline: none;
+            border-color: #2d5a3d;
+            box-shadow: 0 0 0 2px rgba(45, 90, 61, 0.15);
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry tbody td.num input {
+            text-align: center;
+            max-width: 8rem;
+            margin: 0 auto;
+            display: block;
+        }
+        .writeoff-shipment-product-label {
+            display: block;
+            padding: 8px 10px;
+            font-size: 13px;
+            text-align: center;
+            color: #1a2e22;
+            line-height: 1.35;
+            word-break: break-word;
+        }
+        .writeoff-shipment-product-hint {
+            display: block;
+            font-size: 12px;
+            color: #b03030;
+            padding: 6px 8px;
+            text-align: center;
+        }
+        table.writeoff-history-grid.writeoff-shipment-entry .js-ship-line-select {
+            width: 100%;
+            min-width: 11rem;
+            max-width: 100%;
+            padding: 8px 10px;
+            font-size: 13px;
+            border: 1px solid #c5ccd4;
+            border-radius: 4px;
+            box-sizing: border-box;
+            background: #fff;
+        }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <header class="header">
+        <h1>BIOABIS SYSTEMS</h1>
+        <nav>
+            {% if is_admin %}
+            <span style="margin-right: 12px; opacity: 0.9;">Администратор (все склады)</span>
+            <a href="{{ url_for('register') }}">Новый склад</a>
+            <a href="{{ url_for('chat') }}">Чат</a>
+            <a href="{{ url_for('parties') }}">Партии</a>
+            <a href="{{ url_for('admin_table') }}">Таблица приходов</a>
+            <a href="{{ url_for('party_accounting') }}">Партийный учёт</a>
+            <a href="{{ url_for('logistics') }}">Логистика</a>
+            <a href="{{ url_for('outgoing_logistics') }}">Исходящая логистика</a>
+            <a href="{{ url_for('retail_orders') }}">Заказы на сети</a>
+            <a href="{{ url_for('profit') }}">Прибыль</a>
+            <a href="{{ url_for('stock') }}">Остатки</a>
+            <a href="{{ url_for('user_approvals') }}">Заявки пользователей</a>
+            <a href="{{ url_for('logout') }}">Выход</a>
+            {% elif app_user_role_code == "manager_networks" %}
+            <span style="margin-right: 12px; opacity: 0.9;">Роль: {{ app_user_role_title }}{% if app_user_retail_chain_name %} — {{ app_user_retail_chain_name }}{% endif %}</span>
+            <a href="{{ url_for('chat') }}">Чат</a>
+            <a href="{{ url_for('retail_orders_new') }}">Новый заказ</a>
+            <a href="{{ url_for('retail_orders_list') }}">Все заказы</a>
+            <a href="{{ url_for('logout') }}">Выход</a>
+            {% elif app_user_role_title %}
+            <span style="margin-right: 12px; opacity: 0.9;">Роль: {{ app_user_role_title }}</span>
+            <a href="{{ url_for('chat') }}">Чат</a>
+            <a href="{{ url_for('logout') }}">Выход</a>
+            {% elif current_warehouse %}
+            <span style="margin-right: 12px; opacity: 0.9;">Склад: {{ current_warehouse.name }}</span>
+            <a href="{{ url_for('incoming') }}">Приход</a>
+            <a href="{{ url_for('parties') }}">Приходы</a>
+            <a href="{{ url_for('retail_orders') }}">Заказы на торговые сети</a>
+            <a href="{{ url_for('party_accounting') }}">Партийный учёт</a>
+            <a href="{{ url_for('stock') }}">Остатки</a>
+            <a href="{{ url_for('chat') }}">Чат</a>
+            <a href="{{ url_for('logout') }}">Выход</a>
+            {% else %}
+            <a href="{{ url_for('login') }}">Вход</a>
+            {% endif %}
+        </nav>
+    </header>
+    <main class="{% block main_class %}container{% endblock %}">
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        {% block content %}{% endblock %}
+    </main>
+    <script>
+    (function () {
+        function initSkladScrollTables() {
+            document.querySelectorAll(".app-sticky-thead-bar").forEach(function (el) { el.remove(); });
+            document.querySelectorAll("main .table-wrap, main .pa-table-wrap").forEach(function (wrap) {
+                if (wrap.querySelector("table thead")) {
+                    wrap.classList.add("sklad-scroll-table");
+                }
+            });
+        }
+
+        function updateStickyLayout() {
+            document.querySelectorAll(".app-sticky-thead-bar").forEach(function (el) { el.remove(); });
+            var header = document.querySelector(".header");
+            var h = header ? header.offsetHeight : 52;
+            document.documentElement.style.setProperty("--app-header-height", h + "px");
+            document.documentElement.style.setProperty("--app-table-head-top", h + "px");
+            var paGrid = document.querySelector("table.pa-grid");
+            if (paGrid) {
+                var r1 = paGrid.querySelector("thead tr:first-child");
+                if (r1) {
+                    document.documentElement.style.setProperty("--pa-head-row1", r1.offsetHeight + "px");
+                }
+            }
+            document.querySelectorAll(".sklad-scroll-table").forEach(function (panel) {
+                var r = panel.getBoundingClientRect();
+                var topEdge = Math.max(r.top, h);
+                var maxH = window.innerHeight - topEdge - 24;
+                if (maxH < 180) maxH = 180;
+                panel.style.maxHeight = maxH + "px";
+            });
+        }
+
+        function bootScrollTables() {
+            initSkladScrollTables();
+            updateStickyLayout();
+        }
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", bootScrollTables);
+        } else {
+            bootScrollTables();
+        }
+        window.addEventListener("resize", updateStickyLayout);
+        window.addEventListener("scroll", updateStickyLayout, { passive: true });
+        window.addEventListener("load", bootScrollTables);
+
+        /* legacy sticky clone removed */
+        if (false) {
+            var bars = [];
+            tables.forEach(function (table) {
+                if (table.classList.contains("app-sticky-thead-clone")) return;
+                if (table.dataset.stickyHeadBar) return;
+                var thead = table.querySelector("thead");
+                var wrap = table.closest(".table-wrap, .pa-table-wrap");
+                if (!thead || !wrap) return;
+                table.dataset.stickyHeadBar = "1";
+
+                var bar = document.createElement("div");
+                bar.className = "app-sticky-thead-bar";
+                bar.setAttribute("aria-hidden", "true");
+                var inner = document.createElement("div");
+                inner.className = "app-sticky-thead-inner";
+                var clone = document.createElement("table");
+                clone.className = table.className + " app-sticky-thead-clone";
+                clone.appendChild(thead.cloneNode(true));
+                inner.appendChild(clone);
+                bar.appendChild(inner);
+                document.body.appendChild(bar);
+
+                bars.push({ table: table, wrap: wrap, thead: thead, bar: bar, inner: inner, clone: clone });
+            });
+
+            function headerHeight() {
+                var header = document.querySelector(".header");
+                return header ? header.offsetHeight : 52;
+            }
+
+            function updateBars() {
+                var hh = headerHeight();
+                document.documentElement.style.setProperty("--app-header-height", hh + "px");
+                document.documentElement.style.setProperty("--app-table-head-top", hh + "px");
+                bars.forEach(function (item) {
+                    var wrapRect = item.wrap.getBoundingClientRect();
+                    var theadRect = item.thead.getBoundingClientRect();
+                    var pastHead = theadRect.top < hh - 1;
+                    var tableVisible = wrapRect.bottom > hh + 24 && wrapRect.top < window.innerHeight - 40;
+                    if (pastHead && tableVisible) {
+                        syncTheadWidths(item.table, item.clone);
+                        item.bar.classList.add("is-visible");
+                        item.bar.style.top = hh + "px";
+                        item.bar.style.left = wrapRect.left + "px";
+                        item.bar.style.width = Math.max(wrapRect.width, 1) + "px";
+                        item.inner.scrollLeft = item.wrap.scrollLeft;
+                    } else {
+                        item.bar.classList.remove("is-visible");
+                    }
+                });
+            }
+
+            window.addEventListener("scroll", updateBars, { passive: true });
+            window.addEventListener("resize", function () {
+                updateStickyLayout();
+                updateBars();
+            });
+            bars.forEach(function (item) {
+                item.wrap.addEventListener("scroll", function () {
+                    if (item.bar.classList.contains("is-visible")) {
+                        item.inner.scrollLeft = item.wrap.scrollLeft;
+                    }
+                }, { passive: true });
+            });
+            if (window.MutationObserver) {
+                bars.forEach(function (item) {
+                    var tb = item.table.querySelector("tbody");
+                    if (tb) {
+                        new MutationObserver(function () {
+                            requestAnimationFrame(updateBars);
+                        }).observe(tb, { childList: true, subtree: true });
+                    }
+                });
+            }
+            updateBars();
+            setTimeout(updateBars, 400);
+        }
+
+    })();
+    (function () {
+        function needsHScroll(el) {
+            return el && el.scrollWidth > el.clientWidth + 2;
+        }
+        function visibleIntersectionArea(el) {
+            var r = el.getBoundingClientRect();
+            var vw = window.innerWidth;
+            var vh = window.innerHeight;
+            var ix = Math.max(0, Math.min(r.right, vw) - Math.max(0, r.left));
+            var iy = Math.max(0, Math.min(r.bottom, vh) - Math.max(0, r.top));
+            return ix * iy;
+        }
+        function pickActiveWrap(wraps) {
+            var candidates = [];
+            for (var i = 0; i < wraps.length; i++) {
+                if (needsHScroll(wraps[i])) candidates.push(wraps[i]);
+            }
+            if (!candidates.length) return null;
+            var best = null;
+            var bestArea = -1;
+            for (var j = 0; j < candidates.length; j++) {
+                var w = candidates[j];
+                var a = visibleIntersectionArea(w);
+                if (a > bestArea) {
+                    bestArea = a;
+                    best = w;
+                }
+            }
+            /* таблица ниже/выше области видимости — всё равно показываем полосу для первой широкой */
+            if (bestArea <= 0) return candidates[0];
+            return best;
+        }
+        function initViewportHScroll() {
+            var wraps = document.querySelectorAll(".sklad-scroll-table, .table-wrap");
+            if (!wraps.length) return;
+            var track = document.createElement("div");
+            track.className = "viewport-hscroll-track";
+            track.setAttribute("aria-hidden", "true");
+            var inner = document.createElement("div");
+            inner.className = "viewport-hscroll-inner";
+            track.appendChild(inner);
+            document.body.appendChild(track);
+
+            var activeWrap = null;
+            var syncing = false;
+            var scheduled = null;
+
+            function refresh() {
+                if (scheduled) return;
+                scheduled = requestAnimationFrame(function () {
+                    scheduled = null;
+                    var next = pickActiveWrap(wraps);
+                    activeWrap = next;
+                    if (!activeWrap) {
+                        track.classList.remove("visible");
+                        document.body.classList.remove("has-viewport-hscroll");
+                        return;
+                    }
+                    track.classList.add("visible");
+                    document.body.classList.add("has-viewport-hscroll");
+                    inner.style.width = activeWrap.scrollWidth + "px";
+                    syncing = true;
+                    track.scrollLeft = activeWrap.scrollLeft;
+                    syncing = false;
+                });
+            }
+
+            function onWrapScroll(e) {
+                if (syncing) return;
+                if (e.target === activeWrap) {
+                    syncing = true;
+                    track.scrollLeft = e.target.scrollLeft;
+                    syncing = false;
+                }
+            }
+            for (var j = 0; j < wraps.length; j++) {
+                wraps[j].addEventListener("scroll", onWrapScroll, { passive: true });
+            }
+            track.addEventListener("scroll", function () {
+                if (syncing || !activeWrap) return;
+                syncing = true;
+                activeWrap.scrollLeft = track.scrollLeft;
+                syncing = false;
+            });
+
+            window.addEventListener("scroll", refresh, { passive: true });
+            window.addEventListener("resize", refresh);
+
+            if (window.ResizeObserver) {
+                for (var k = 0; k < wraps.length; k++) {
+                    new ResizeObserver(refresh).observe(wraps[k]);
+                }
+            }
+            if (window.MutationObserver) {
+                for (var m = 0; m < wraps.length; m++) {
+                    var tb = wraps[m].querySelector("tbody");
+                    if (tb) {
+                        new MutationObserver(refresh).observe(tb, { childList: true, subtree: true });
+                    }
+                }
+            }
+            refresh();
+            setTimeout(refresh, 300);
+        }
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initViewportHScroll);
+        } else {
+            initViewportHScroll();
+        }
+    })();
+    </script>
+</body>
+</html>

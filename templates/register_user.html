@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация пользователя — BIOABIS SYSTEMS</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; background: #f0f2f5; color: #1a1a1a; }
+        .header { background: #2d5a3d; color: #fff; padding: 12px 24px; }
+        .header h1 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .container { max-width: 560px; margin: 0 auto; padding: 24px; }
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 24px; }
+        .card h2 { margin-top: 0; color: #2d5a3d; }
+        .error { color: #c00; margin-bottom: 12px; }
+        .success { color: #1f7a2e; margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: 500; }
+        input, select { padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; width: 100%; margin-bottom: 12px; }
+        .btn { display: inline-block; padding: 10px 20px; background: #2d5a3d; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .btn:hover { background: #234a30; }
+        .hint { color:#666; font-size:12px; margin-top:-6px; margin-bottom:10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>BIOABIS SYSTEMS</h1>
+    </header>
+    <main class="container">
+        <div class="card">
+            <h2>Регистрация пользователя</h2>
+            <p style="color:#555;">Сначала выберите роль, затем заполните данные.</p>
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            {% if success %}<p class="success">{{ success }}</p>{% endif %}
+            <form method="post" action="{{ url_for('register_user') }}">
+                <label for="role_code">Роль *</label>
+                <select id="role_code" name="role_code" required>
+                    <option value="">Выберите роль</option>
+                    {% for role in roles %}
+                    <option value="{{ role.code }}">{{ role.title }}</option>
+                    {% endfor %}
+                </select>
+                <div id="retail_chain_block" class="hidden">
+                    <label for="retail_chain_name">Торговая сеть (для менеджера по торговым сетям)</label>
+                    <select id="retail_chain_name" name="retail_chain_name">
+                        <option value="">Выберите торговую сеть</option>
+                        <option value="Х5">Х5</option>
+                        <option value="Тандер">Тандер</option>
+                        <option value="Чижик">Чижик</option>
+                        <option value="Лента">Лента</option>
+                    </select>
+                    <div class="hint">Для роли «менеджер по торговым сетям» поле обязательно.</div>
+                </div>
+
+                <label for="full_name">ФИО *</label>
+                <input type="text" id="full_name" name="full_name" required placeholder="Иванов Иван Иванович">
+
+                <label for="login">Логин *</label>
+                <input type="text" id="login" name="login" required placeholder="Уникальный логин">
+
+                <label for="password">Пароль *</label>
+                <input type="password" id="password" name="password" required minlength="6" placeholder="Не менее 6 символов">
+
+                <button type="submit" class="btn">Отправить регистрацию</button>
+            </form>
+            <p style="margin-top: 12px;">
+                <a href="{{ url_for('login') }}" style="color: #2d5a3d;">Вернуться ко входу</a>
+            </p>
+        </div>
+    </main>
+    <script>
+        (function() {
+            var roleSelect = document.getElementById("role_code");
+            var chainBlock = document.getElementById("retail_chain_block");
+            var chainSelect = document.getElementById("retail_chain_name");
+
+            function syncRetailChainVisibility() {
+                var isManagerNetworks = roleSelect && roleSelect.value === "manager_networks";
+                if (isManagerNetworks) {
+                    chainBlock.classList.remove("hidden");
+                    chainSelect.setAttribute("required", "required");
+                } else {
+                    chainBlock.classList.add("hidden");
+                    chainSelect.removeAttribute("required");
+                    chainSelect.value = "";
+                }
+            }
+
+            if (roleSelect && chainBlock && chainSelect) {
+                roleSelect.addEventListener("change", syncRetailChainVisibility);
+                syncRetailChainVisibility();
+            }
+        })();
+    </script>
+</body>
+</html>

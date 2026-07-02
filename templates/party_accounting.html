@@ -1,0 +1,643 @@
+{% extends "base.html" %}
+{% block title %}Партийный учёт{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+{% block head %}
+<style>
+    main.container-wide {
+        padding: 8px 8px 12px;
+        max-width: none;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .pa-shell { margin: 0; width: 100%; }
+
+    .pa-table-wrap {
+        width: 100%;
+        margin-top: 0;
+        border-radius: 10px;
+        border: 1px solid #c5d4ce;
+        background: #fff;
+        box-shadow: 0 2px 14px rgba(15, 40, 25, 0.08);
+        box-sizing: border-box;
+    }
+    .pa-table-wrap.sklad-scroll-table {
+        margin: 6px 0;
+        overflow-x: hidden;
+    }
+    table.pa-grid {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 0;
+        font-size: 12px;
+        table-layout: fixed;
+    }
+    table.pa-grid th, table.pa-grid td {
+        border: 1px solid #dfe6ec;
+        padding: 4px 6px;
+        text-align: center;
+        vertical-align: middle;
+        line-height: 1.25;
+        overflow: hidden;
+    }
+    table.pa-grid .pa-col-tight,
+    table.pa-grid th.pa-col-tight {
+        padding: 4px 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    table.pa-grid thead {
+        box-shadow: 0 3px 10px rgba(20, 42, 24, 0.08);
+    }
+    th.pa-h-in { background: linear-gradient(180deg, #ffe9a8 0%, #ffc84a 100%) !important; }
+    th.pa-h-party { background: linear-gradient(180deg, #b8e68c 0%, #8bc85a 100%) !important; }
+    th.pa-h-ship { background: linear-gradient(180deg, #6ba8d8 0%, #3d7dae 100%) !important; }
+    th.pa-h2 { background: linear-gradient(180deg, #f8fafb 0%, #eef2f5 100%) !important; }
+    table.pa-grid td.pa-left, table.pa-grid th.pa-left,
+    table.pa-grid td.num, table.pa-grid th.num {
+        text-align: center;
+        white-space: nowrap;
+    }
+    table.pa-grid td.num, table.pa-grid th.num,
+    table.pa-grid th.pa-col-stock-kg, table.pa-grid td.pa-col-stock-kg,
+    table.pa-grid th.pa-col-delivered, table.pa-grid td.pa-col-delivered {
+        font-variant-numeric: tabular-nums;
+    }
+    table.pa-grid th.pa-col-date, table.pa-grid td.pa-col-date {
+        text-align: center;
+        white-space: nowrap;
+    }
+    /* Сырьё и позиция — основная ширина таблицы, длинный текст переносится */
+    table.pa-grid th.pa-col-raw,
+    table.pa-grid td.pa-col-raw,
+    table.pa-grid th.pa-col-line-product,
+    table.pa-grid td.pa-col-line-product {
+        text-align: center;
+        padding: 4px 6px;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.2;
+        hyphens: auto;
+    }
+    table.pa-grid td.pa-col-raw.pa-cell-dup-skip,
+    table.pa-grid td.pa-col-line-product.pa-cell-dup-skip {
+        padding: 2px;
+    }
+    table.pa-grid th.pa-col-stock-kg, table.pa-grid td.pa-col-stock-kg {
+        text-align: center;
+        white-space: nowrap;
+    }
+    th.pa-h-party.pa-col-stock-kg {
+        white-space: normal;
+        line-height: 1.2;
+        font-size: 11px;
+        padding: 3px 4px;
+    }
+    table.pa-grid td.pa-col-line-product .pa-product-readonly {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+        margin-top: 0;
+        white-space: normal;
+        word-break: break-word;
+    }
+    table.pa-grid td.pa-col-line-product .pa-inp.pa-cell-line {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        text-align: center;
+    }
+    /* Вес приёмки / затраченное сырьё в строке ввода — по содержимому */
+    table.pa-grid th.pa-col-delivered, table.pa-grid td.pa-col-delivered {
+        text-align: center;
+        white-space: nowrap;
+    }
+    table.pa-grid td.pa-col-delivered .pa-inp,
+    table.pa-grid td.pa-col-tight .pa-inp {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        display: block;
+        text-align: center;
+    }
+    th.pa-h-in {
+        color: #3d2800;
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.35);
+    }
+    th.pa-h-party {
+        color: #1e3510;
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.03em;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.25);
+    }
+    th.pa-h-ship {
+        color: #fff;
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-shadow: 0 1px 1px rgba(0,0,0,0.15);
+    }
+    th.pa-h2 {
+        color: #2a3540;
+        font-weight: 700;
+        font-size: 11px;
+        line-height: 1.2;
+    }
+    table.pa-grid tbody tr:nth-child(even) { background: #fafbfd; }
+    table.pa-grid tbody tr:hover { background: #eef6f1; }
+    table.pa-grid tbody tr.pa-row-inline-ship {
+        background: linear-gradient(90deg, #e8f4fc 0%, #f7fbfe 12%, #fafbfd 100%) !important;
+        box-shadow: inset 4px 0 0 #4a8bc8;
+    }
+    table.pa-grid tbody tr.pa-row-inline-ship:hover { background: #e4f2fa !important; }
+    /* Продолжение отгрузок с той же строки прихода — пустые ячейки слева */
+    tr.pa-row-receipt-dup td.pa-cell-dup-skip {
+        background: #fbfbfc;
+        color: transparent;
+        font-size: 0;
+        line-height: 0;
+        padding: 2px 1px;
+        user-select: none;
+    }
+    tr.pa-row-filtered-out { display: none !important; }
+    /* Строка ввода заказа: при несовпадении товара скрываем приёмку слева, отгрузка справа остаётся */
+    table.pa-grid:not(.pa-grid-admin) tbody tr.pa-row-ship-only:not(.pa-row-receipt-dup) > td:nth-child(-n+7) {
+        background: #f4f7fa !important;
+        color: transparent !important;
+        font-size: 0 !important;
+        line-height: 0 !important;
+        padding: 2px 1px !important;
+        user-select: none;
+        pointer-events: none;
+    }
+    table.pa-grid:not(.pa-grid-admin) tbody tr.pa-row-ship-only:not(.pa-row-receipt-dup) > td:nth-child(-n+7) a,
+    table.pa-grid:not(.pa-grid-admin) tbody tr.pa-row-ship-only:not(.pa-row-receipt-dup) > td:nth-child(-n+7) input {
+        visibility: hidden;
+    }
+    table.pa-grid tbody tr.pa-row-filter-context.pa-row-inline-ship {
+        box-shadow: inset 4px 0 0 #2d6a9f, 0 0 0 1px rgba(74, 139, 200, 0.35);
+    }
+    table.pa-grid a {
+        color: #1a5f8c;
+        font-weight: 600;
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.15s, color 0.15s;
+    }
+    table.pa-grid a:hover { color: #0d4a6e; border-bottom-color: rgba(13, 74, 110, 0.35); }
+    table.pa-grid input.pa-inp, table.pa-grid select.pa-inp {
+        font-size: 12px;
+        padding: 3px 5px;
+        border: 1px solid #b8c5ce;
+        border-radius: 4px;
+        box-sizing: border-box;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    table.pa-grid input.pa-inp:focus, table.pa-grid select.pa-inp:focus {
+        outline: none;
+        border-color: #2d5a3d;
+        box-shadow: 0 0 0 2px rgba(45, 90, 61, 0.12);
+    }
+    table.pa-grid .pa-cell-save {
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        border-radius: 4px;
+        width: auto;
+        box-sizing: border-box;
+        background: linear-gradient(180deg, #3a8a55 0%, #2d5a3d 100%);
+        border: none;
+        color: #fff;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(45, 90, 61, 0.25);
+    }
+    table.pa-grid .pa-cell-save:hover:not(:disabled) { filter: brightness(1.06); }
+    table.pa-grid .pa-cell-save:disabled { opacity: 0.55; cursor: not-allowed; }
+    .pa-product-readonly {
+        background: linear-gradient(180deg, #f4f8fb 0%, #e9f0f6 100%);
+        padding: 3px 6px;
+        border-radius: 4px;
+        border: 1px dashed #a8b8c8;
+        font-size: 12px;
+        min-height: 0;
+        color: #3a4550;
+    }
+    .pa-cell-nom-empty {
+        min-height: 1.35em;
+    }
+    .pa-picker-card {
+        background: linear-gradient(145deg, #e4efe6 0%, #f7faf8 100%);
+        border: 1px solid #b8d4be;
+        border-radius: 14px;
+        box-shadow: 0 2px 12px rgba(45, 90, 61, 0.08);
+    }
+    .pa-picker-card h2 { margin-top: 0; color: #142a18; letter-spacing: -0.02em; }
+    .pa-picker-card ul { margin: 0; padding: 0; }
+    .pa-picker-card li { margin-bottom: 10px; }
+    .pa-wh-switch {
+        background: #fff;
+        border-radius: 12px;
+        border: 1px solid #d0dae3;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    }
+    .pa-wh-switch p { margin: 0; line-height: 1.6; }
+    .pa-wh-switch a {
+        display: inline-block;
+        margin: 4px 6px 4px 0;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        color: #2d5a3d;
+        background: #eef5f0;
+        border: 1px solid #c5d9c9;
+        transition: background 0.15s, color 0.15s;
+    }
+    .pa-wh-switch a:hover { background: #dff0e4; color: #1a3d28; }
+    .pa-empty { padding: 2rem 1.25rem !important; text-align: center; color: #5a6c65; font-size: 0.95rem; }
+</style>
+{% endblock %}
+{% block content %}
+{% if admin_choose_warehouse and warehouses %}
+<div class="card pa-picker-card" style="margin-bottom: 20px;">
+    <h2>Партийный учёт</h2>
+    <p style="color:#4a5a52; line-height:1.55; max-width:36rem;">Выберите склад. Для администратора в сетке отображаются колонки «Поставщик» и «Склад»; оформление отгрузки из этой таблицы доступно при входе под учётной записью склада.</p>
+    <ul>
+        {% for w in warehouses %}
+        <li><a href="{{ url_for('party_accounting', warehouse_id=w.id) }}" class="btn">{{ w.name }}</a></li>
+        {% endfor %}
+    </ul>
+</div>
+{% else %}
+<div class="pa-shell">
+{% if not is_admin %}<input type="hidden" id="paShipDate" value="{{ today_iso }}">{% endif %}
+
+{% if is_admin and warehouses and selected_warehouse_id %}
+<div class="card pa-wh-switch" style="margin-bottom: 16px;">
+    <p><strong>Склад:</strong>
+        {% for w in warehouses %}
+        {% if w.id == selected_warehouse_id %}<span style="font-weight:700; color:#142a18;">{{ w.name }}</span>{% else %}<a href="{{ url_for('party_accounting', warehouse_id=w.id) }}">{{ w.name }}</a>{% endif %}
+        {% endfor %}
+    </p>
+</div>
+{% endif %}
+<div class="pa-table-wrap table-wrap">
+    <table class="pa-grid{% if is_admin %} pa-grid-admin{% endif %}" id="paGrid">
+        <colgroup>
+            {% if is_admin %}
+            <col style="width:4%"><col style="width:5%"><col style="width:5%"><col style="width:15%"><col style="width:4%">
+            <col style="width:5%"><col style="width:3.5%"><col style="width:5%"><col style="width:4.5%">
+            <col style="width:5%"><col style="width:3.5%"><col style="width:15%"><col style="width:5%"><col style="width:5%"><col style="width:5.5%">
+            {% else %}
+            <col style="width:5.5%"><col style="width:6.5%"><col style="width:18%"><col style="width:6%">
+            <col style="width:4%"><col style="width:5.5%"><col style="width:5%"><col style="width:5.5%">
+            <col style="width:4%"><col style="width:18%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5.5%">
+            {% endif %}
+        </colgroup>
+        <thead>
+            <tr>
+                <th rowspan="2" class="pa-h2 pa-col-date pa-col-tight">Дата</th>
+                <th colspan="{{ 5 if is_admin else 3 }}" class="pa-h-in">Приемка</th>
+                <th rowspan="2" class="pa-h-party pa-col-tight">№<br>парт.</th>
+                <th rowspan="2" class="pa-h-party pa-col-stock-kg pa-col-tight">Остаток,<br>кг</th>
+                <th rowspan="2" class="pa-h-party pa-col-tight">Доля<br>ост/пр</th>
+                <th colspan="6" class="pa-h-ship">Отгрузка</th>
+            </tr>
+            <tr>
+                {% if is_admin %}<th class="pa-h2 pa-col-tight">Пост.</th>{% endif %}
+                <th class="pa-h2 pa-col-car pa-col-tight">№ авто</th>
+                <th class="pa-h2 pa-col-raw">Сырьё</th>
+                {% if is_admin %}<th class="pa-h2 pa-col-tight">Склад</th>{% endif %}
+                <th class="pa-h2 pa-col-delivered pa-col-tight">Вес,<br>кг</th>
+                <th class="pa-h2 pa-col-tight">Заказ</th>
+                <th class="pa-h2 pa-col-tight">№ парт.</th>
+                <th class="pa-h2 pa-col-line-product">Позиция</th>
+                <th class="pa-h2 num pa-col-tight">Сырьё</th>
+                <th class="pa-h2 num pa-col-tight">Доля<br>парт.</th>
+                <th class="pa-h2 num pa-col-tight">Доля<br>зак.</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr class="{% if r.oi_id is none and not is_admin %}pa-row-inline-ship{% endif %}{% if r.get('hide_receipt_dup') %} pa-row-receipt-dup{% endif %}"
+                data-pa-party="{{ r.party_id }}"
+                data-pa-party-label="{{ r.party_display | e }}"
+                data-pa-raw="{{ (r.raw_material or '')|e }}">
+                {% if not r.get('hide_receipt_dup') %}
+                <td class="pa-col-date pa-col-tight">{% if r.op_date %}{{ r.op_date | format_date_ddmmyyyy }}{% else %}—{% endif %}</td>
+                {% if is_admin %}<td class="pa-col-tight">{{ r.supplier or "—" }}</td>{% endif %}
+                <td class="pa-col-car pa-col-tight">{{ r.car_no or "—" }}</td>
+                <td class="pa-col-raw">{{ r.raw_material | format_product }}</td>
+                {% if is_admin %}<td class="pa-col-tight">{{ r.warehouse_name or "—" }}</td>{% endif %}
+                <td class="pa-col-delivered pa-col-tight">{{ "%.2f"|format(r.delivered_weight or 0) }}</td>
+                <td class="pa-col-tight"><a href="{{ url_for('party_detail', party_id=r.party_id) }}" title="Карточка партии">{{ r.party_display }}</a></td>
+                <td class="pa-col-stock-kg pa-col-tight">{{ "%.2f"|format(r.stock_party_kg or 0) }}</td>
+                <td class="num pa-col-tight">{% if r.share_rest is not none %}{{ "%.4f"|format(r.share_rest) }}{% else %}—{% endif %}</td>
+                {% else %}
+                <td class="pa-col-date pa-cell-dup-skip">&nbsp;</td>
+                {% if is_admin %}<td class="pa-cell-dup-skip">&nbsp;</td>{% endif %}
+                <td class="pa-cell-dup-skip">&nbsp;</td>
+                <td class="pa-col-raw pa-cell-dup-skip">&nbsp;</td>
+                {% if is_admin %}<td class="pa-cell-dup-skip">&nbsp;</td>{% endif %}
+                <td class="pa-col-delivered pa-cell-dup-skip">&nbsp;</td>
+                <td class="pa-cell-dup-skip">&nbsp;</td>
+                <td class="pa-col-stock-kg pa-cell-dup-skip">&nbsp;</td>
+                <td class="num pa-cell-dup-skip">&nbsp;</td>
+                {% endif %}
+                {% if r.oi_id is none %}
+                    {% if is_admin %}
+                <td>—</td>
+                <td><a href="{{ url_for('party_detail', party_id=r.party_id) }}">{{ r.party_display }}</a></td>
+                <td class="pa-col-line-product">—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                    {% else %}
+                <td class="pa-col-tight"><input type="text" class="pa-inp pa-cell-order" autocomplete="off" title="Номер заказа"></td>
+                <td class="pa-col-tight"><input type="text" class="pa-inp pa-cell-party" autocomplete="off" title="№ партии"></td>
+                <td class="pa-col-line-product">
+                    <select class="pa-inp pa-cell-line" style="display:none;" title="Выбор позиции, если заказов с этим номером несколько"></select>
+                    <div class="pa-cell-nom pa-product-readonly pa-cell-nom-empty" style="border-style:dashed;"></div>
+                </td>
+                <td class="pa-col-delivered pa-col-tight"><input type="text" class="pa-inp pa-cell-weight" inputmode="decimal" autocomplete="off" title="Вес, кг"></td>
+                <td class="num pa-col-tight">—</td>
+                <td class="num pa-col-tight"><button type="button" class="btn pa-cell-save" title="Записать отгрузку">Записать</button></td>
+                    {% endif %}
+                {% else %}
+                <td class="pa-col-tight">{% if r.order_ref %}{{ r.order_ref }}{% else %}—{% endif %}</td>
+                <td class="pa-col-tight">{% if r.ship_party_display %}<a href="{{ url_for('party_detail', party_id=r.party_id) }}">{{ r.ship_party_display }}</a>{% else %}—{% endif %}</td>
+                <td class="pa-col-line-product">{% if r.nomenclature %}{{ r.nomenclature | format_product }}{% else %}—{% endif %}</td>
+                <td class="num pa-col-tight">{% if r.consumed_kg is not none %}{{ "%.2f"|format(r.consumed_kg) }}{% else %}—{% endif %}</td>
+                <td class="num pa-col-tight">{% if r.share_from_party is not none %}{{ "%.4f"|format(r.share_from_party) }}{% else %}—{% endif %}</td>
+                <td class="num pa-col-tight">{% if r.share_from_order is not none %}{{ "%.4f"|format(r.share_from_order) }}{% else %}—{% endif %}</td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 15 if is_admin else 13 }}" class="pa-empty">Нет строк прихода для этого склада.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+</div>
+{% endif %}
+<script>
+(function () {
+    var urlLines = {{ url_for('api_retail_order_lines_by_number') | tojson }};
+    var urlShip = {{ url_for('api_party_accounting_shipment') | tojson }};
+    {% if not is_admin %}
+    var urlEligible = {{ url_for('api_party_accounting_eligible_parties') | tojson }};
+    {% endif %}
+    var elDate = document.getElementById('paShipDate');
+
+    function partyRawKey(partyId, raw) {
+        return String(partyId) + '\t' + String(raw || '');
+    }
+
+    function clearReceiptRowFilter(paGrid) {
+        if (!paGrid) return;
+        Array.prototype.forEach.call(paGrid.querySelectorAll('tbody tr'), function (tr) {
+            tr.classList.remove('pa-row-filtered-out', 'pa-row-ship-only', 'pa-row-filter-context');
+        });
+    }
+
+    function applyFilterToRow(tr, keys, contextTr) {
+        tr.classList.remove('pa-row-filtered-out', 'pa-row-ship-only', 'pa-row-filter-context');
+        if (!tr.hasAttribute('data-pa-party')) return;
+        var rowKey = partyRawKey(
+            tr.getAttribute('data-pa-party'),
+            tr.getAttribute('data-pa-raw') || ''
+        );
+        var matches = keys.has(rowKey);
+        if (contextTr && tr === contextTr) {
+            tr.classList.add('pa-row-filter-context');
+            if (!matches) tr.classList.add('pa-row-ship-only');
+            return;
+        }
+        if (!matches) tr.classList.add('pa-row-filtered-out');
+    }
+
+    function applyEligiblePartyFilter(paGrid, contextTr, orderLineId) {
+        {% if is_admin %}
+        return;
+        {% endif %}
+        if (!paGrid || !orderLineId) {
+            clearReceiptRowFilter(paGrid);
+            return;
+        }
+        fetch(urlEligible + '?order_line_id=' + encodeURIComponent(orderLineId))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.ok) {
+                    clearReceiptRowFilter(paGrid);
+                    return;
+                }
+                var keys = new Set();
+                (data.keys || []).forEach(function (k) {
+                    keys.add(partyRawKey(k.party_id, k.raw_product));
+                });
+                if (keys.size === 0) {
+                    Array.prototype.forEach.call(paGrid.querySelectorAll('tbody tr'), function (tr) {
+                        if (tr.classList.contains('pa-empty')) {
+                            tr.classList.remove('pa-row-filtered-out', 'pa-row-ship-only', 'pa-row-filter-context');
+                            return;
+                        }
+                        applyFilterToRow(tr, keys, contextTr);
+                    });
+                    return;
+                }
+                Array.prototype.forEach.call(paGrid.querySelectorAll('tbody tr'), function (tr) {
+                    if (tr.classList.contains('pa-empty')) {
+                        tr.classList.remove('pa-row-filtered-out', 'pa-row-ship-only', 'pa-row-filter-context');
+                        return;
+                    }
+                    applyFilterToRow(tr, keys, contextTr);
+                });
+            })
+            .catch(function () {
+                clearReceiptRowFilter(paGrid);
+            });
+    }
+
+    function shipDateValue() {
+        var el = elDate || document.getElementById('paShipDate');
+        if (el && el.value) return el.value;
+        return new Date().toISOString().slice(0, 10);
+    }
+
+    function postShipment(payload) {
+        if (!payload.ship_date) payload.ship_date = shipDateValue();
+        return fetch(urlShip, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); });
+    }
+
+    function fillLineSelectRow(sel, rows) {
+        sel.innerHTML = '';
+        rows.forEach(function (r) {
+            var opt = document.createElement('option');
+            opt.value = String(r.id);
+            opt.textContent = (r.product_display || r.product_name || '') + ' — ост.: ' + (r.remaining_kg != null ? r.remaining_kg : '') + ' кг';
+            sel.appendChild(opt);
+        });
+    }
+
+    function applyOrderLinesToTr(tr, rows) {
+        var sel = tr.querySelector('.pa-cell-line');
+        var nom = tr.querySelector('.pa-cell-nom');
+        tr._paOrderRows = rows || [];
+        tr._paOrderLineId = null;
+        if (!sel || !nom) return;
+        sel.style.display = 'none';
+        if (!rows || rows.length === 0) {
+            nom.textContent = 'Нет открытых строк по этому заказу.';
+            nom.style.color = '#b00020';
+            clearReceiptRowFilter(document.getElementById('paGrid'));
+            return;
+        }
+        nom.style.color = '';
+        if (rows.length === 1) {
+            tr._paOrderLineId = rows[0].id;
+            nom.textContent = rows[0].product_display || rows[0].product_name || '';
+            applyEligiblePartyFilter(document.getElementById('paGrid'), tr, tr._paOrderLineId);
+            return;
+        }
+        sel.style.display = 'block';
+        fillLineSelectRow(sel, rows);
+        tr._paOrderLineId = parseInt(sel.value, 10);
+        var r0 = rows.find(function (x) { return Number(x.id) === tr._paOrderLineId; }) || rows[0];
+        nom.textContent = r0.product_display || r0.product_name || '';
+        clearReceiptRowFilter(document.getElementById('paGrid'));
+    }
+
+    function lookupOrderForRow(tr, q) {
+        var paGrid = document.getElementById('paGrid');
+        if (!q) {
+            tr._paLastFetchedOrder = '';
+            tr._paOrderRows = [];
+            tr._paOrderLineId = null;
+            var sel0 = tr.querySelector('.pa-cell-line');
+            var nom0 = tr.querySelector('.pa-cell-nom');
+            if (sel0) sel0.style.display = 'none';
+            if (nom0) {
+                nom0.textContent = '';
+                nom0.style.color = '';
+            }
+            clearReceiptRowFilter(paGrid);
+            return;
+        }
+        fetch(urlLines + '?order_number=' + encodeURIComponent(q))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.ok) {
+                    applyOrderLinesToTr(tr, []);
+                    clearReceiptRowFilter(document.getElementById('paGrid'));
+                    var nom = tr.querySelector('.pa-cell-nom');
+                    if (nom) {
+                        nom.textContent = data.error || 'Ошибка';
+                        nom.style.color = '#b00020';
+                    }
+                    return;
+                }
+                tr._paLastFetchedOrder = q;
+                applyOrderLinesToTr(tr, data.rows);
+            })
+            .catch(function () {
+                clearReceiptRowFilter(document.getElementById('paGrid'));
+                var nom = tr.querySelector('.pa-cell-nom');
+                if (nom) {
+                    nom.textContent = 'Нет связи с сервером';
+                    nom.style.color = '#b00020';
+                }
+            });
+    }
+
+    var paGrid = document.getElementById('paGrid');
+    if (paGrid) {
+        paGrid.addEventListener('focusout', function (e) {
+            if (!e.target.classList.contains('pa-cell-order')) return;
+            var tr = e.target.closest('tr.pa-row-inline-ship');
+            if (!tr) return;
+            var q = e.target.value.trim();
+            if (q === (tr._paLastFetchedOrder || '') && tr._paOrderRows && tr._paOrderRows.length) return;
+            lookupOrderForRow(tr, q);
+        });
+        paGrid.addEventListener('change', function (e) {
+            if (!e.target.classList.contains('pa-cell-line')) return;
+            var tr = e.target.closest('tr.pa-row-inline-ship');
+            if (!tr || !tr._paOrderRows) return;
+            var v = parseInt(e.target.value, 10);
+            tr._paOrderLineId = v;
+            var nom = tr.querySelector('.pa-cell-nom');
+            var r = tr._paOrderRows.find(function (x) { return Number(x.id) === v; });
+            if (r && nom) nom.textContent = r.product_display || r.product_name || '';
+            applyEligiblePartyFilter(paGrid, tr, tr._paOrderLineId);
+        });
+        paGrid.addEventListener('click', function (e) {
+            var btn = e.target.closest('.pa-cell-save');
+            if (!btn) return;
+            var tr = btn.closest('tr.pa-row-inline-ship');
+            if (!tr) return;
+            var orderNo = tr.querySelector('.pa-cell-order').value.trim();
+            var partyNo = tr.querySelector('.pa-cell-party').value.trim();
+            if (!partyNo && !tr.classList.contains('pa-row-ship-only')) {
+                partyNo = (tr.getAttribute('data-pa-party-label') || '').trim();
+            }
+            var w = tr.querySelector('.pa-cell-weight').value.trim();
+            var oli = tr._paOrderLineId;
+            var sel = tr.querySelector('.pa-cell-line');
+            if (sel && sel.style.display === 'block') {
+                oli = parseInt(sel.value, 10);
+            }
+            if (!orderNo && !oli) {
+                alert('Введите номер заказа в ячейке «Заказ».');
+                return;
+            }
+            if (tr._paOrderRows && tr._paOrderRows.length > 1 && (!oli || isNaN(oli))) {
+                alert('Выберите товарную позицию в списке.');
+                return;
+            }
+            if (!w) {
+                alert('Укажите вес отгрузки (кг).');
+                return;
+            }
+            if (!partyNo) {
+                alert('Не удалось определить партию для этой строки.');
+                return;
+            }
+            btn.disabled = true;
+            postShipment({
+                order_number: orderNo,
+                order_line_id: oli,
+                party_number: partyNo,
+                weight_kg: w,
+                ship_date: shipDateValue()
+            }).then(function (data) {
+                btn.disabled = false;
+                if (data.need_line_id && data.lines) {
+                    applyOrderLinesToTr(tr, data.lines);
+                    alert(data.message || 'Выберите позицию в списке и снова нажмите «Записать».');
+                    return;
+                }
+                if (!data.ok) {
+                    alert(data.error || 'Ошибка');
+                    return;
+                }
+                window.location.reload();
+            }).catch(function () {
+                btn.disabled = false;
+                alert('Нет связи с сервером.');
+            });
+        });
+    }
+})();
+</script>
+{% endblock %}

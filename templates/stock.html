@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Остатки на складе{% endblock %}
+{% block content %}
+<h2>Остатки на складе</h2>
+
+{% if admin_choose_warehouse and warehouses %}
+<div class="card">
+    <h3>Выберите склад</h3>
+    <p>Просмотр остатков по складу:</p>
+    <ul style="list-style: none; padding: 0;">
+        {% for w in warehouses %}
+        <li style="margin-bottom: 8px;"><a href="{{ url_for('stock', warehouse_id=w.id) }}" class="btn">{{ w.name }}</a></li>
+        {% endfor %}
+    </ul>
+</div>
+{% elif warehouses and selected_warehouse_id %}
+<div class="card" style="margin-bottom: 16px;">
+    <p><strong>Склад:</strong>
+        {% for w in warehouses %}
+        {% if w.id == selected_warehouse_id %}<strong>{{ w.name }}</strong>{% else %}<a href="{{ url_for('stock', warehouse_id=w.id) }}" style="margin-left: 8px; color: #2d5a3d;">{{ w.name }}</a>{% endif %}
+        {% if not loop.last %} | {% endif %}
+        {% endfor %}
+    </p>
+</div>
+{% endif %}
+
+{% if not admin_choose_warehouse %}
+<div class="card">
+    <h3>По товарам (суммарно)</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th>Остаток, кг</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in by_product %}
+            <tr>
+                <td>{{ r.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(r.rest_kg) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="2">Нет данных. Оформите приход.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>Партийный учёт (остаток по партиям)</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th>Партия</th>
+                <th>Приход, кг</th>
+                <th>Расход, кг</th>
+                <th>Остаток, кг</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in by_party %}
+            <tr>
+                <td>{{ r.product_name | format_product }}</td>
+                <td><a href="{{ url_for('party_detail', party_id=r.party_id) }}">{{ (r.party_number or r.party_id) | format_party_number((stock_warehouse.name if stock_warehouse else (current_warehouse.name if current_warehouse else ''))) }}</a></td>
+                <td>{{ "%.2f"|format(r.in_kg) }}</td>
+                <td>{{ "%.2f"|format(r.out_kg) }}</td>
+                <td>{{ "%.2f"|format(r.rest_kg) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5">Нет данных.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

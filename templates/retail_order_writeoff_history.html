@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}История списаний по заказам{% endblock %}
+{% block main_class %}container writeoff-history-main{% endblock %}
+{% block content %}
+<div class="writeoff-history-page">
+    <div class="writeoff-history-intro">
+        <h2>История списаний</h2>
+        <p>Журнал отгрузок по заказам торговых сетей</p>
+    </div>
+
+    <div class="writeoff-history-tabs-wrap">
+        {% include '_retail_writeoff_tabs.html' %}
+    </div>
+
+{% if admin_pick_warehouse %}
+<div class="card excel-sheet writeoff-history-sheet writeoff-history-picker">
+    <div style="padding: 20px 20px 8px; text-align: center;">
+        <h3 style="margin: 0 0 6px; font-size: 1.1rem; font-weight: 600;">Выберите склад</h3>
+        <p style="margin: 0; color: #5a6570; font-size: 0.92rem;">Откройте журнал списаний для нужного склада</p>
+    </div>
+    <div class="table-wrap">
+    <table class="excel-grid">
+        <thead>
+            <tr>
+                <th>Склад</th>
+                <th style="width: 180px;">Действие</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for w in warehouses %}
+            <tr>
+                <td>{{ w.name }}</td>
+                <td><a href="{{ url_for('retail_order_writeoff_history', warehouse_id=w.id) }}" class="btn" style="padding:8px 16px;font-size:13px;">Открыть журнал</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% else %}
+
+{% if is_admin and warehouses and selected_warehouse_id %}
+<div class="writeoff-history-bar">
+    <p><strong>Склад:</strong>
+        {% for w in warehouses %}
+        {% if w.id == selected_warehouse_id %}<strong>{{ w.name }}</strong>{% else %}<a href="{{ url_for('retail_order_writeoff_history', warehouse_id=w.id) }}" style="margin-left: 6px; margin-right: 6px; color: #2d5a3d; font-weight: 500;">{{ w.name }}</a>{% endif %}
+        {% if not loop.last %}<span style="color:#ccc;">|</span>{% endif %}
+        {% endfor %}
+    </p>
+</div>
+{% endif %}
+
+<div class="card excel-sheet writeoff-history-sheet">
+    <div class="table-wrap">
+    <table class="excel-grid writeoff-history-grid" id="writeoffHistoryTable">
+        <thead>
+            <tr>
+                <th class="col-num">Номер</th>
+                <th>Дата списания</th>
+                <th>Склад</th>
+                <th>Номер заказа</th>
+                <th class="col-product">Товар</th>
+                <th>Партия</th>
+                <th class="col-num">Вес</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in history_rows %}
+            {% set whn = row.warehouse_name %}
+            <tr>
+                <td class="num">{{ loop.index }}</td>
+                <td>{{ row.ship_date | format_date_ddmmyyyy }}</td>
+                <td>{{ row.warehouse_name }}</td>
+                <td>{{ row.order_number }}</td>
+                <td class="col-product">{{ row.order_product_name | format_product }}</td>
+                <td><a href="{{ url_for('party_detail', party_id=row.party_id) }}">{{ (row.party_number or row.party_id) | format_party_number(whn) }}</a></td>
+                <td class="num">{{ "%.2f"|format(row.written_off_kg or 0) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="writeoff-history-empty">Пока нет списаний по заказам.</td></tr>
+            {% endfor %}
+        </tbody>
+        {% if history_rows %}
+        <tfoot>
+            <tr>
+                <td colspan="6">Итого, кг</td>
+                <td class="num">{{ "%.2f"|format(history_rows | sum(attribute='written_off_kg')) }}</td>
+            </tr>
+        </tfoot>
+        {% endif %}
+    </table>
+    </div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

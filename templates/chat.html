@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Чат{% endblock %}
+{% block main_class %}container chat-app-wrap{% endblock %}
+{% block head %}
+<style>
+    .chat-app-wrap { max-width: 1280px; padding: 16px 20px 32px; }
+    .chat-shell {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        gap: 0;
+        min-height: calc(100vh - 120px);
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+    @media (max-width: 800px) {
+        .chat-shell { grid-template-columns: 1fr; }
+        .chat-sidebar { border-right: none; border-bottom: 1px solid #e8e8e8; max-height: 220px; }
+    }
+    .chat-sidebar {
+        border-right: 1px solid #e8e8e8;
+        display: flex;
+        flex-direction: column;
+        background: #f8faf9;
+    }
+    .chat-sidebar h2 {
+        margin: 0;
+        padding: 14px 16px;
+        font-size: 1rem;
+        color: #2d5a3d;
+        border-bottom: 1px solid #e0e8e2;
+    }
+    .chat-room-list { flex: 1; overflow-y: auto; }
+    .chat-room-item {
+        padding: 12px 16px;
+        cursor: pointer;
+        border-bottom: 1px solid #eef2ef;
+        transition: background 0.15s;
+    }
+    .chat-room-item:hover { background: #eef5f0; }
+    .chat-room-item.active { background: #dceee2; border-left: 3px solid #2d5a3d; }
+    .chat-room-item .title { font-weight: 600; font-size: 14px; color: #1a1a1a; }
+    .chat-room-item .preview { font-size: 12px; color: #666; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-contacts { padding: 8px 12px; border-top: 1px solid #e0e8e2; max-height: 160px; overflow-y: auto; }
+    .chat-contacts label { font-size: 12px; color: #555; display: block; margin-bottom: 6px; }
+    .chat-contacts select { width: 100%; padding: 8px; font-size: 13px; border-radius: 6px; border: 1px solid #ccc; }
+    .chat-main { display: flex; flex-direction: column; min-height: 480px; }
+    .chat-header {
+        padding: 12px 18px;
+        border-bottom: 1px solid #e8e8e8;
+        font-weight: 600;
+        color: #2d5a3d;
+        background: #fafbfa;
+    }
+    .chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 18px;
+        background: #f0f2f5;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .chat-bubble {
+        max-width: 78%;
+        padding: 10px 14px;
+        border-radius: 14px;
+        font-size: 14px;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+    .chat-bubble.them { align-self: flex-start; background: #fff; border: 1px solid #e5e5e5; }
+    .chat-bubble.me { align-self: flex-end; background: #d4ecd9; border: 1px solid #b8d9c2; }
+    .chat-bubble .meta { font-size: 11px; color: #666; margin-bottom: 6px; }
+    .chat-bubble.me .meta { color: #3d5c45; }
+    .chat-files { margin-top: 8px; font-size: 13px; }
+    .chat-files a { color: #1a6b3a; text-decoration: none; }
+    .chat-files a:hover { text-decoration: underline; }
+    .chat-read-status {
+        font-size: 11px;
+        text-align: right;
+        margin-top: 6px;
+        color: #3d6b4a;
+    }
+    .chat-read-status.delivered { color: #7a8f80; }
+    .chat-input-row {
+        padding: 12px 16px;
+        border-top: 1px solid #e8e8e8;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .chat-input-row .row2 { display: flex; gap: 8px; align-items: flex-end; }
+    .chat-input-row textarea {
+        flex: 1;
+        min-height: 44px;
+        max-height: 120px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        font-family: inherit;
+        font-size: 14px;
+        resize: vertical;
+    }
+    .chat-input-row .file-hint { font-size: 12px; color: #666; }
+    .chat-empty { padding: 40px 24px; text-align: center; color: #777; }
+</style>
+{% endblock %}
+{% block content %}
+{% if chat_error %}
+<p class="error">{{ chat_error }}</p>
+{% endif %}
+<div class="chat-shell">
+    <aside class="chat-sidebar">
+        <h2>Переписки</h2>
+        <div class="chat-room-list" id="roomList"></div>
+        <div class="chat-contacts">
+            <label for="contactSelect">Личное сообщение</label>
+            <select id="contactSelect">
+                <option value="">— выберите контакт —</option>
+                {% for c in contacts %}
+                <option value="{{ c.key }}">{{ c.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </aside>
+    <section class="chat-main">
+        <div class="chat-header" id="chatHeader">Выберите чат слева или контакт</div>
+        <div class="chat-messages" id="chatMessages">
+            <div class="chat-empty" id="chatPlaceholder">Общий чат виден всем пользователям системы. Личные — только вам и собеседнику.</div>
+        </div>
+        <div class="chat-input-row" id="chatInputWrap" style="display:none;">
+            <div class="row2">
+                <textarea id="msgBody" placeholder="Сообщение…" rows="2"></textarea>
+                <button type="button" class="btn" id="btnSend">Отправить</button>
+            </div>
+            <div class="row2">
+                <input type="file" id="msgFiles" multiple />
+                <span class="file-hint">До 25 МБ на запрос (несколько файлов)</span>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+(function() {
+    const myKey = {{ my_key|tojson }};
+    const defaultRoomId = {{ default_room_id|tojson }};
+    let rooms = {{ rooms|tojson }};
+    let activeRoomId = null;
+    let lastMsgId = 0;
+    let pollTimer = null;
+
+    const elRoomList = document.getElementById('roomList');
+    const elMessages = document.getElementById('chatMessages');
+    const elPlaceholder = document.getElementById('chatPlaceholder');
+    const elHeader = document.getElementById('chatHeader');
+    const elInputWrap = document.getElementById('chatInputWrap');
+    const elBody = document.getElementById('msgBody');
+    const elFiles = document.getElementById('msgFiles');
+    const elContact = document.getElementById('contactSelect');
+    const btnSend = document.getElementById('btnSend');
+
+    function escapeHtml(s) {
+        if (!s) return '';
+        const d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+
+    function renderRoomList() {
+        elRoomList.innerHTML = '';
+        rooms.forEach(function(r) {
+            const div = document.createElement('div');
+            div.className = 'chat-room-item' + (r.id === activeRoomId ? ' active' : '');
+            div.dataset.roomId = r.id;
+            div.innerHTML = '<div class="title">' + escapeHtml(r.title || 'Чат') + '</div>' +
+                '<div class="preview">' + escapeHtml(r.preview || '') + '</div>';
+            div.addEventListener('click', function() { openRoom(r.id); });
+            elRoomList.appendChild(div);
+        });
+    }
+
+    function bubbleHtml(m) {
+        const cls = m.is_mine ? 'me' : 'them';
+        let files = '';
+        if (m.files && m.files.length) {
+            files = '<div class="chat-files">' + m.files.map(function(f) {
+                return '<div>📎 <a href="' + escapeHtml(f.url) + '" target="_blank" rel="noopener">' + escapeHtml(f.name) + '</a></div>';
+            }).join('') + '</div>';
+        }
+        const body = escapeHtml(m.body || '');
+        const meta = escapeHtml(m.sender_label || '') + ' · ' + escapeHtml(m.created_at || '');
+        return '<div class="chat-bubble ' + cls + '" data-mid="' + m.id + '"><div class="meta">' + meta + '</div>' + (body ? '<div>' + body.replace(/\n/g, '<br>') + '</div>' : '') + files + '</div>';
+    }
+
+    function scrollBottom() {
+        elMessages.scrollTop = elMessages.scrollHeight;
+    }
+
+    function updateReadReceipts(peerLastRead, roomKind) {
+        elMessages.querySelectorAll('.chat-read-status').forEach(function(n) { n.remove(); });
+        if (roomKind !== 'direct' || peerLastRead == null) return;
+        const bubbles = Array.prototype.slice.call(elMessages.querySelectorAll('.chat-bubble.me'));
+        if (!bubbles.length) return;
+        const last = bubbles[bubbles.length - 1];
+        const mid = parseInt(last.getAttribute('data-mid'), 10);
+        if (isNaN(mid)) return;
+        const div = document.createElement('div');
+        div.className = 'chat-read-status' + (peerLastRead >= mid ? '' : ' delivered');
+        div.textContent = peerLastRead >= mid ? 'Прочитано' : 'Доставлено';
+        last.appendChild(div);
+    }
+
+    function openRoom(roomId) {
+        activeRoomId = roomId;
+        lastMsgId = 0;
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        const r = rooms.find(function(x) { return x.id === roomId; });
+        elHeader.textContent = r ? (r.title || 'Чат') : ('Комната #' + roomId);
+        elPlaceholder.style.display = 'none';
+        elInputWrap.style.display = '';
+        elMessages.querySelectorAll('.chat-bubble').forEach(function(n) { n.remove(); });
+        renderRoomList();
+        fetchMessages(true);
+        pollTimer = setInterval(function() { fetchMessages(false); }, 2800);
+    }
+
+    function fetchMessages(initial) {
+        if (!activeRoomId) return;
+        const url = '{{ url_for("api_chat_messages") }}?room_id=' + activeRoomId + (lastMsgId && !initial ? '&after_id=' + lastMsgId : '');
+        fetch(url, { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.error) return;
+                const msgs = data.messages || [];
+                if (initial) {
+                    elMessages.querySelectorAll('.chat-bubble').forEach(function(n) { n.remove(); });
+                    msgs.forEach(function(m) {
+                        elMessages.insertAdjacentHTML('beforeend', bubbleHtml(m));
+                        lastMsgId = Math.max(lastMsgId, m.id);
+                    });
+                    scrollBottom();
+                } else {
+                    msgs.forEach(function(m) {
+                        if (m.id > lastMsgId) {
+                            elMessages.insertAdjacentHTML('beforeend', bubbleHtml(m));
+                            lastMsgId = m.id;
+                            scrollBottom();
+                        }
+                    });
+                }
+                updateReadReceipts(data.peer_last_read, data.room_kind);
+            })
+            .catch(function() {});
+    }
+
+    function refreshSidebar() {
+        fetch('{{ url_for("api_chat_rooms") }}', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.rooms) rooms = data.rooms;
+                renderRoomList();
+            })
+            .catch(function() {});
+    }
+
+    function sendMessage() {
+        if (!activeRoomId) return;
+        const fd = new FormData();
+        fd.append('room_id', String(activeRoomId));
+        fd.append('body', elBody.value || '');
+        const fl = elFiles.files;
+        for (let i = 0; i < fl.length; i++) fd.append('files', fl[i]);
+        btnSend.disabled = true;
+        fetch('{{ url_for("api_chat_send") }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                btnSend.disabled = false;
+                if (data.ok) {
+                    elBody.value = '';
+                    elFiles.value = '';
+                    if (data.message_id) fetchMessages(true);
+                    refreshSidebar();
+                }
+            })
+            .catch(function() { btnSend.disabled = false; });
+    }
+
+    btnSend.addEventListener('click', sendMessage);
+    elBody.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
+    elContact.addEventListener('change', function() {
+        const pk = elContact.value;
+        if (!pk) return;
+        const fd = new FormData();
+        fd.append('peer_key', pk);
+        fetch('{{ url_for("api_chat_direct_open") }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.room_id) return;
+                fetch('{{ url_for("api_chat_rooms") }}', { credentials: 'same-origin' })
+                    .then(function(r2) { return r2.json(); })
+                    .then(function(d) {
+                        if (d.rooms) rooms = d.rooms;
+                        openRoom(data.room_id);
+                    });
+            });
+    });
+
+    if (myKey) {
+        renderRoomList();
+        if (defaultRoomId) openRoom(defaultRoomId);
+    }
+})();
+</script>
+{% endblock %}

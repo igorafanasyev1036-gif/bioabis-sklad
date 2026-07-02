@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Акт приёма-передачи товара — ПРИХОД</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Times New Roman', serif; font-size: 11pt; max-width: 210mm; margin: 12px auto; padding: 10px; color: #000; }
+        .act-title { text-align: center; font-weight: bold; font-size: 14pt; margin-bottom: 16px; }
+        .row { display: flex; margin-bottom: 6px; }
+        .row label { min-width: 180px; }
+        .row .value { border-bottom: 1px solid #000; flex: 1; min-height: 1.2em; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+        th, td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 10pt; }
+        th { background: #f0f0f0; font-weight: bold; }
+        .num { text-align: right; }
+        .total-row { font-weight: bold; background: #e8e8e8; }
+        .sign-block { margin-top: 20px; display: flex; justify-content: space-between; gap: 24px; }
+        .sign { flex: 1; }
+        .sign-line { border-bottom: 1px solid #000; margin-top: 24px; padding-top: 2px; font-size: 9pt; }
+        .no-print { margin-top: 16px; }
+        @media print {
+            body { margin: 0; padding: 10px; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="act-title">Акт приёма-передачи товара на складе ПРИХОД</div>
+
+    <div class="row">
+        <label>Принял (получатель):</label>
+        <span class="value">&nbsp;</span>
+    </div>
+    <div class="row">
+        <label>Место приёмки:</label>
+        <span class="value">{{ current_warehouse.address if current_warehouse and current_warehouse.address else "—" }}</span>
+    </div>
+    <div class="row">
+        <label>Наименование товара:</label>
+        <span class="value">{{ product_names or "—" }}</span>
+    </div>
+    <div class="row">
+        <label>Партия:</label>
+        <span class="value">{{ (party.party_number or party.id) | format_party_number(current_warehouse.name if current_warehouse else '') }}</span>
+    </div>
+    <div class="row">
+        <label>Дата:</label>
+        <span class="value">{{ (party.date or "") | format_date_ddmmyyyy or "—" }}</span>
+    </div>
+    <div class="row">
+        <label>Номер машины:</label>
+        <span class="value">{{ party.car_number or "—" }}</span>
+    </div>
+    <div class="row">
+        <label>Номер прицепа:</label>
+        <span class="value">{{ party.trailer_number or "—" }}</span>
+    </div>
+    <div class="row">
+        <label>Температура приёмки:</label>
+        <span class="value">&nbsp;</span>
+    </div>
+    <div class="row">
+        <label>Номер пломбы:</label>
+        <span class="value">&nbsp;</span>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Наименование товара</th>
+                <th>№ паллета</th>
+                <th>кол-во мест, шт</th>
+                <th>вес брутто, кг</th>
+                <th>вес поддона, кг</th>
+                <th>вес тары, кг</th>
+                <th>вес нетто, кг</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for i in items %}
+            <tr>
+                <td>{{ i.product_name | format_product }}</td>
+                <td class="num">{{ loop.index }}</td>
+                <td class="num">—</td>
+                <td class="num">{{ "%.2f"|format(i.gross_kg) }}</td>
+                <td class="num">{{ "%.2f"|format(pallet_kg) }}</td>
+                <td class="num">{{ "%.2f"|format(i.tare_kg) }}</td>
+                <td class="num">{{ "%.2f"|format(i.net_kg) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="total-row">
+                <td>Итого</td>
+                <td class="num"></td>
+                <td class="num">0</td>
+                <td class="num">{{ "%.2f"|format(total_gross) }}</td>
+                <td class="num">{{ "%.2f"|format(total_pallet) }}</td>
+                <td class="num">{{ "%.2f"|format(total_tare) }}</td>
+                <td class="num">{{ "%.2f"|format(total_net) }}</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="sign-block">
+        <div class="sign">
+            <div class="sign-line">Сдал товар водитель ФИО / подпись: {{ party.driver_name or "________________" }}</div>
+            <div style="margin-top:4px; font-size:9pt;">Тел. {{ (party.driver_phone or "") | format_phone or "—" }}</div>
+        </div>
+        <div class="sign">
+            <div class="sign-line">Принял (ИП / подпись): ________________</div>
+        </div>
+        <div style="min-width: 100px;">
+            <div style="font-size: 9pt;">Отход, кг:</div>
+            <div class="sign-line">0,00</div>
+            <div style="font-size: 9pt; margin-top: 6px;">Чистый вес, кг:</div>
+            <div class="sign-line">{{ "%.2f"|format(total_net) }}</div>
+        </div>
+    </div>
+
+    <div class="no-print">
+        <button type="button" onclick="window.print();" style="padding: 10px 20px; font-size: 14px; cursor: pointer;">🖨 Печать</button>
+        <a href="javascript:window.close();" style="margin-left: 12px;">Закрыть</a>
+    </div>
+
+    <script>
+        if (window.location.search.indexOf('auto') !== -1) window.print();
+    </script>
+</body>
+</html>

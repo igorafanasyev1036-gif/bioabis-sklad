@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Все заказы — {{ fixed_retail_chain or "сеть" }}{% endblock %}
+{% block head %}
+<style>
+    main.container { max-width: none; }
+    .table-wrap { overflow-x: auto; margin: 16px 0; width: 100%; max-width: 100%; }
+    .admin-table { width: 100%; min-width: 2000px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+    .admin-table th, .admin-table td { border: 1px solid #ccc; padding: 8px 10px; text-align: center; vertical-align: middle; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+    .admin-table th { background: #2d5a3d; color: #fff; }
+    .admin-table th .filter-wrap { display: block; margin-top: 4px; }
+    .admin-table th select.filter { width: 100%; max-width: 140px; padding: 2px 4px; font-size: 12px; margin: 0 auto; }
+    .admin-table tbody tr[data-row]:hover { background: #f5f9f5; }
+    .search-overlay { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); z-index: 100; border-radius: 8px; display: none; }
+    .search-overlay.visible { display: block; }
+    .search-overlay input { padding: 10px 14px; width: 280px; font-size: 14px; }
+    .search-overlay p { margin: 8px 0 0; color: #555; font-size: 13px; }
+    .row-hidden { display: none; }
+    .row-match { background: #fff9c4 !important; }
+    .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .toolbar .hint { color: #555; font-size: 13px; }
+</style>
+{% endblock %}
+{% block content %}
+<h2>Все заказы{% if fixed_retail_chain %} — {{ fixed_retail_chain }}{% endif %}</h2>
+<div class="toolbar">
+    <a href="{{ url_for('retail_orders_new') }}" class="btn">Новый заказ</a>
+    <button type="button" class="btn btn-secondary" id="btnSearch">Поиск (Ctrl+F)</button>
+    <span class="hint">Строки по дате прихода (сверху раньше). Фильтры в шапке колонок и поиск по таблице.</span>
+</div>
+
+<div id="searchOverlay" class="search-overlay">
+    <label>Поиск по таблице:</label>
+    <input type="text" id="searchInput" placeholder="Введите текст...">
+    <p>Enter — найти, Esc — сбросить</p>
+</div>
+
+<div class="table-wrap">
+    <table class="admin-table" id="roTable">
+        <thead>
+            <tr>
+                <th style="width:7%;">Дата заказа <div class="filter-wrap"><select class="filter" data-col="0"><option value="">—</option></select></div></th>
+                <th style="width:8%;">Номер заказа <div class="filter-wrap"><select class="filter" data-col="1"><option value="">—</option></select></div></th>
+                <th style="width:8%;">Склад отгрузки <div class="filter-wrap"><select class="filter" data-col="2"><option value="">—</option></select></div></th>
+                <th style="width:12%;">Название РЦ <div class="filter-wrap"><select class="filter" data-col="3"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Дата отгрузки <div class="filter-wrap"><select class="filter" data-col="4"><option value="">—</option></select></div></th>
+                <th style="width:7%;">Дата прихода <div class="filter-wrap"><select class="filter" data-col="5"><option value="">—</option></select></div></th>
+                <th style="width:14%;">Позиция <div class="filter-wrap"><select class="filter" data-col="6"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Вес, кг <div class="filter-wrap"><select class="filter" data-col="7"><option value="">—</option></select></div></th>
+                <th style="width:6%;">Цена, руб <div class="filter-wrap"><select class="filter" data-col="8"><option value="">—</option></select></div></th>
+                <th style="width:8%;">Логистика <div class="filter-wrap"><select class="filter" data-col="9"><option value="">—</option></select></div></th>
+                <th style="width:8%;"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for o in orders %}
+            <tr data-row>
+                <td>{{ (o.order_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ o.order_number or "—" }}</td>
+                <td>{{ o.shipment_warehouse or "—" }}</td>
+                <td>{{ o.dc_name or "—" }}</td>
+                <td>{{ (o.shipment_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ (o.arrival_date or "") | format_date_ddmmyyyy or "—" }}</td>
+                <td>{{ o.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(o.weight_kg or 0) }}</td>
+                <td>{{ "%.2f"|format(o.position_price or 0) }}</td>
+                <td>{{ o.logistics_type or "—" }}</td>
+                <td>
+                    <a href="{{ url_for('retail_orders_edit', order_id=o.id) }}" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;">Изменить</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr class="no-data-row"><td colspan="11" style="text-align:center; color:#666;">Пока нет заказов — добавьте на странице «Новый заказ».</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+(function() {
+    var table = document.getElementById('roTable');
+    var tbody = table && table.querySelector('tbody');
+    if (!tbody) return;
+
+    function buildFilters() {
+        table.querySelectorAll('select.filter').forEach(function(sel) {
+            var c = parseInt(sel.getAttribute('data-col'), 10);
+            if (isNaN(c)) return;
+            var values = new Set();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[c];
+                if (cell && cell.textContent) values.add(cell.textContent.trim());
+            });
+            var opts = ['<option value="">—</option>'];
+            Array.from(values).sort().forEach(function(v) {
+                opts.push('<option value="' + String(v).replace(/"/g, '&quot;') + '">' + v + '</option>');
+            });
+            sel.innerHTML = opts.join('');
+        });
+    }
+    buildFilters();
+
+    table.querySelectorAll('select.filter').forEach(function(sel) {
+        sel.addEventListener('change', function() {
+            var col = parseInt(this.getAttribute('data-col'), 10);
+            var val = this.value.trim();
+            tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                var cell = tr.cells[col];
+                var match = !val || (cell && cell.textContent.trim() === val);
+                tr.classList.toggle('row-hidden', !match);
+            });
+        });
+    });
+
+    var btnSearch = document.getElementById('btnSearch');
+    var overlay = document.getElementById('searchOverlay');
+    var searchInput = document.getElementById('searchInput');
+    if (btnSearch && overlay && searchInput) {
+        btnSearch.onclick = function() {
+            overlay.classList.add('visible');
+            searchInput.focus();
+        };
+        searchInput.onkeydown = function(e) {
+            if (e.key === 'Escape') {
+                overlay.classList.remove('visible');
+                this.value = '';
+                tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                    tr.classList.remove('row-hidden', 'row-match');
+                });
+            }
+            if (e.key === 'Enter') {
+                var q = this.value.trim().toLowerCase();
+                tbody.querySelectorAll('tr[data-row]').forEach(function(tr) {
+                    var text = tr.textContent.toLowerCase();
+                    var match = !q || text.indexOf(q) !== -1;
+                    tr.classList.toggle('row-hidden', !match);
+                    tr.classList.toggle('row-match', match && q);
+                });
+            }
+        };
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'f') {
+                e.preventDefault();
+                btnSearch.click();
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Редактировать приход № {{ party.id }}{% endblock %}
+{% block content %}
+<h2>Редактировать приход № {{ party.id }}</h2>
+<form method="post" action="{{ url_for('party_edit', party_id=party.id) }}">
+    <div class="card">
+        <h3>Данные по машине и водителю</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Дата *</label>
+                <input type="date" name="date" value="{{ party.date or '' }}" required>
+            </div>
+            <div class="form-group">
+                <label>ФИО водителя</label>
+                <input type="text" name="driver_name" value="{{ party.driver_name or '' }}" placeholder="Иванов И. И.">
+            </div>
+            <div class="form-group">
+                <label>Марка машины</label>
+                <input type="text" name="car_brand" value="{{ (party.car_brand or '')|upper }}" placeholder="КАМАЗ">
+            </div>
+            <div class="form-group">
+                <label>Номер машины</label>
+                <input type="text" name="car_number" value="{{ party.car_number or '' }}" placeholder="А 123 БВ 77">
+            </div>
+            <div class="form-group">
+                <label>Номер прицепа</label>
+                <input type="text" name="trailer_number" value="{{ party.trailer_number or '' }}">
+            </div>
+            <div class="form-group">
+                <label>Телефон водителя</label>
+                <input type="text" name="driver_phone" value="{{ (party.driver_phone or '') | format_phone }}" placeholder="8-985-315-13-18" autocomplete="off">
+            </div>
+            {% if is_admin %}
+            <div class="form-group">
+                <label>Название поставщика</label>
+                <input type="text" name="supplier_name" value="{{ party.supplier_name or '' }}" placeholder="ООО Поставщик">
+            </div>
+            {% endif %}
+            <div class="form-group">
+                <label>Входящая логистика (название перевозчика)</label>
+                <input type="text" name="logistics_name" value="{{ party.logistics_name or '' }}" placeholder="ООО Транспорт">
+            </div>
+            <div class="form-group" style="max-width:180px;">
+                <label>Стоимость логистики, руб</label>
+                <input type="number" name="logistics_price" step="0.01" min="0" value="{{ party.logistics_price or 0 }}" placeholder="0">
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Товары в машине (по паллетам)</h3>
+        <p>Товар в первой строке — один раз; при «+ Ещё строка» подставится товар из предыдущей строки. По <strong>Enter</strong> — переход к следующему полю.</p>
+        <div class="form-group" style="max-width:200px; margin-bottom:16px;">
+            <label>Вес паллета, кг (один раз на весь приход)</label>
+            <input type="number" name="pallet_kg" id="pallet_kg" step="0.01" min="0" value="{{ party.pallet_kg or 0 }}" placeholder="18">
+        </div>
+        <table id="items-table">
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Брутто, кг</th>
+                    <th>Тара, кг</th>
+                    <th>Нетто, кг</th>
+                    <th style="width:70px;">Удалить</th>
+                </tr>
+            </thead>
+            <tbody id="items">
+                {% for i in items %}
+                <tr>
+                    <td><input type="text" name="item_product_{{ loop.index0 }}" class="product" value="{{ i.product_name | format_product }}" placeholder="Товар" autocomplete="off"></td>
+                    <td><input type="number" name="item_gross_{{ loop.index0 }}" class="gross" step="0.01" min="0" value="{{ i.gross_kg }}"></td>
+                    <td><input type="number" name="item_tare_{{ loop.index0 }}" class="tare" step="0.01" min="0" value="{{ i.tare_kg }}"></td>
+                    <td class="net-cell"><span class="net-val">{{ "%.2f"|format(i.net_kg) }}</span></td>
+                    <td><button type="button" class="btn-del" title="Удалить строку">✕</button></td>
+                </tr>
+                {% endfor %}
+                {% for j in range(5) %}
+                <tr>
+                    <td><input type="text" name="item_product_{{ items|length + j }}" class="product" placeholder="Товар" autocomplete="off"></td>
+                    <td><input type="number" name="item_gross_{{ items|length + j }}" class="gross" step="0.01" min="0"></td>
+                    <td><input type="number" name="item_tare_{{ items|length + j }}" class="tare" step="0.01" min="0" value="0"></td>
+                    <td class="net-cell"><span class="net-val">0.00</span></td>
+                    <td><button type="button" class="btn-del" title="Удалить строку">✕</button></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="total-row">
+                    <th>Итого</th>
+                    <th id="totalGross">0.00</th>
+                    <th id="totalTare">0.00</th>
+                    <th id="totalNet">0.00</th>
+                    <th></th>
+                </tr>
+            </tfoot>
+        </table>
+        <p style="margin-top:12px;"><button type="button" class="btn btn-secondary" onclick="addRow()">+ Ещё строка (паллета)</button></p>
+
+        {% if is_admin and unique_products %}
+        <div style="margin-top:24px; padding-top:20px; border-top:1px solid #eee;">
+            <h4 style="color:#2d5a3d;">Стоимость прихода (один раз на товар)</h4>
+            <p style="color:#555; font-size:14px;">Укажите по каждой позиции <strong>вес на оплату, кг</strong> и <strong>цену за 1 кг, руб</strong>. Итого по приходу = сумма (вес на оплату × цена за 1 кг).</p>
+            <table>
+                <thead>
+                    <tr><th>Товар</th><th>Вес на оплату, кг</th><th>Цена за 1 кг, руб</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in unique_products %}
+                    <tr>
+                        <td>
+                            <input type="hidden" name="product_name_{{ loop.index0 }}" value="{{ p.product_name }}">
+                            {{ p.product_name | format_product }}
+                        </td>
+                        <td><input type="number" name="product_paid_weight_{{ loop.index0 }}" step="0.01" min="0" value="{{ p.paid_weight_kg or '' }}" placeholder="5000"></td>
+                        <td><input type="number" name="product_price_{{ loop.index0 }}" step="0.01" min="0" value="{{ p.price or '' }}" placeholder="50"></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+
+    <button type="submit" class="btn">Сохранить изменения</button>
+    <a href="{{ url_for('party_detail', party_id=party.id) }}" class="btn btn-secondary" style="margin-left:8px;">Отмена</a>
+</form>
+
+<script>
+function getPallet() { return parseFloat(document.getElementById('pallet_kg').value) || 0; }
+function updateRow(r) {
+    var gross = parseFloat(r.querySelector('.gross').value) || 0;
+    var tare = parseFloat(r.querySelector('.tare').value) || 0;
+    var net = Math.max(0, gross - getPallet() - tare);
+    r.querySelector('.net-val').textContent = net.toFixed(2);
+}
+function updateTotals() {
+    var rows = document.querySelectorAll('#items tr');
+    var sumG = 0, sumT = 0, sumN = 0;
+    rows.forEach(function(r) {
+        var g = parseFloat(r.querySelector('.gross').value) || 0;
+        var t = parseFloat(r.querySelector('.tare').value) || 0;
+        var n = Math.max(0, g - getPallet() - t);
+        sumG += g; sumT += t; sumN += n;
+    });
+    document.getElementById('totalGross').textContent = sumG.toFixed(2);
+    document.getElementById('totalTare').textContent = sumT.toFixed(2);
+    document.getElementById('totalNet').textContent = sumN.toFixed(2);
+}
+function refreshAll() {
+    document.querySelectorAll('#items tr').forEach(updateRow);
+    updateTotals();
+}
+document.getElementById('pallet_kg').oninput = refreshAll;
+document.getElementById('items').addEventListener('input', function() { refreshAll(); });
+document.getElementById('items').addEventListener('click', function(e) {
+    if (e.target.classList.contains('btn-del')) {
+        var row = e.target.closest('tr');
+        if (!row) return;
+        var tbody = document.getElementById('items');
+        if (tbody.rows.length <= 1) return;
+        row.remove();
+        refreshAll();
+    }
+});
+function addRow() {
+    var t = document.getElementById('items');
+    var i = t.rows.length;
+    var prevProduct = '';
+    if (i > 0) {
+        var prev = t.rows[i - 1].querySelector('.product');
+        if (prev) prevProduct = prev.value || '';
+    }
+    var r = t.insertRow();
+    r.innerHTML = '<td><input type="text" name="item_product_' + i + '" class="product" placeholder="Товар" value="' + (prevProduct.replace(/"/g, '&quot;')) + '" autocomplete="off"></td>' +
+        '<td><input type="number" name="item_gross_' + i + '" class="gross" step="0.01" min="0"></td>' +
+        '<td><input type="number" name="item_tare_' + i + '" class="tare" step="0.01" min="0" value="0"></td>' +
+        '<td class="net-cell"><span class="net-val">0.00</span></td>' +
+        '<td><button type="button" class="btn-del" title="Удалить строку">✕</button></td>';
+    refreshAll();
+    r.querySelector('.gross').focus();
+}
+(function() {
+    var form = document.querySelector('form');
+    if (!form) return;
+    form.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
+        var inputs = form.querySelectorAll('input:not([type="hidden"]), select');
+        var idx = [].indexOf.call(inputs, e.target);
+        if (idx < 0) return;
+        e.preventDefault();
+        if (idx < inputs.length - 1) {
+            inputs[idx + 1].focus();
+        } else {
+            addRow();
+        }
+    });
+})();
+function formatPlate(s) {
+    if (!s) return '';
+    s = s.replace(/\s/g, '').toUpperCase();
+    if (!s) return '';
+    var res = s[0];
+    for (var i = 1; i < s.length; i++) {
+        var p = s[i-1], c = s[i];
+        var pLetter = /[A-Za-zА-Яа-яЁё]/.test(p);
+        var cLetter = /[A-Za-zА-Яа-яЁё]/.test(c);
+        if (pLetter !== cLetter) res += ' ';
+        res += c;
+    }
+    return res;
+}
+document.querySelector('input[name="car_number"]') && document.querySelector('input[name="car_number"]').addEventListener('blur', function() {
+    this.value = formatPlate(this.value);
+});
+function formatTrailer(s) {
+    if (!s) return '';
+    s = s.replace(/\s/g, '').toUpperCase();
+    var letters = s.replace(/\d/g, '').slice(0, 2);
+    var digits = s.replace(/\D/g, '').slice(0, 6);
+    if (!letters) return digits;
+    if (digits.length <= 4) return letters + (digits ? ' ' + digits : '');
+    return letters + ' ' + digits.slice(0, 4) + ' ' + digits.slice(4, 6);
+}
+document.querySelector('input[name="trailer_number"]') && document.querySelector('input[name="trailer_number"]').addEventListener('blur', function() {
+    this.value = formatTrailer(this.value);
+});
+function formatPhone(s) {
+    if (!s) return '';
+    var digits = s.replace(/\D/g, '');
+    if (digits.length === 10 && digits[0] === '9') digits = '8' + digits;
+    else if (digits.length === 11 && digits[0] === '7') digits = '8' + digits.slice(1);
+    if (digits.length > 11) digits = digits.slice(0, 11);
+    if (digits.length === 11 && digits[0] === '8')
+        return digits[0] + '-' + digits.slice(1,4) + '-' + digits.slice(4,7) + '-' + digits.slice(7,9) + '-' + digits.slice(9,11);
+    return digits || s;
+}
+document.querySelector('input[name="driver_phone"]') && document.querySelector('input[name="driver_phone"]').addEventListener('blur', function() {
+    this.value = formatPhone(this.value);
+});
+document.querySelector('input[name="car_brand"]') && document.querySelector('input[name="car_brand"]').addEventListener('blur', function() {
+    this.value = this.value.toUpperCase();
+});
+</script>
+{% endblock %}

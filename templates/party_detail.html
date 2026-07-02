@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Партия {{ (party.party_number or party.id) | format_party_number((party_warehouse.name if party_warehouse else current_warehouse.name) if party_warehouse or current_warehouse else '') }}{% endblock %}
+{% block content %}
+<h2>Партия прихода № {{ (party.party_number or party.id) | format_party_number((party_warehouse.name if party_warehouse else current_warehouse.name) if party_warehouse or current_warehouse else '') }}{% if party_warehouse %} <span style="font-weight:normal; color:#666;">({{ party_warehouse.name }})</span>{% endif %}</h2>
+<div class="card">
+    <h3>Машина и водитель</h3>
+    <table>
+        <tr><th>Дата</th><td>{{ (party.date or "") | format_date_ddmmyyyy or "—" }}</td></tr>
+        <tr><th>ФИО водителя</th><td>{{ party.driver_name or "—" }}</td></tr>
+        <tr><th>Марка машины</th><td>{{ (party.car_brand or "—")|upper }}</td></tr>
+        <tr><th>Номер машины</th><td>{{ party.car_number or "—" }}</td></tr>
+        <tr><th>Номер прицепа</th><td>{{ party.trailer_number or "—" }}</td></tr>
+        <tr><th>Телефон водителя</th><td>{{ (party.driver_phone or "") | format_phone or "—" }}</td></tr>
+        <tr><th>Вес паллета</th><td>{{ "%.2f"|format(party.pallet_kg or 0) }} кг</td></tr>
+        {% if is_admin or party.supplier_name %}<tr><th>Поставщик</th><td>{{ party.supplier_name or "—" }}</td></tr>{% endif %}
+    </table>
+</div>
+<div class="card">
+    <h3>Товары в партии</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th>Брутто, кг</th>
+                <th>Тара, кг</th>
+                <th>Нетто, кг</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for i in items %}
+            <tr>
+                <td>{{ i.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(i.gross_kg) }}</td>
+                <td>{{ "%.2f"|format(i.tare_kg) }}</td>
+                <td>{{ "%.2f"|format(i.net_kg) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if is_admin and product_summary %}
+<div class="card">
+    <h3>Стоимость прихода</h3>
+    <p style="color:#555;">Итого по приходу = сумма (вес на оплату × цена за 1 кг) по каждой позиции.</p>
+    <table>
+        <thead>
+            <tr>
+                <th>Товар</th>
+                <th>Нетто, кг</th>
+                <th>Вес на оплату, кг</th>
+                <th>Цена за 1 кг, руб</th>
+                <th>Сумма, руб</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in product_summary %}
+            <tr>
+                <td>{{ s.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(s.total_net) }}</td>
+                <td>{{ "%.2f"|format(s.paid_weight_kg or 0) }}</td>
+                <td>{{ "%.2f"|format(s.price or 0) }}</td>
+                <td>{{ "%.2f"|format(s.amount or 0) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="total-row">
+                <th colspan="4">Итого потрачено на приход, руб</th>
+                <th>{{ "%.2f"|format(party_total_amount or 0) }}</th>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+{% endif %}
+<div class="card">
+    <h3>Остаток по этой партии (что ещё на складе)</h3>
+    <table>
+        <thead>
+            <tr><th>Товар</th><th>Остаток, кг</th></tr>
+        </thead>
+        <tbody>
+            {% for b in balance %}
+            <tr>
+                <td>{{ b.product_name | format_product }}</td>
+                <td>{{ "%.2f"|format(b.rest_kg) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="2">Вся партия отгружена или остаток нулевой.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if request.args.get('error') == 'has_outgoings' %}
+<p class="error">Удалить нельзя: по этой партии уже есть отгрузки.</p>
+{% endif %}
+<p>
+    <a href="{{ url_for('party_print', party_id=party.id) }}" class="btn" target="_blank">Печать (акт приёма-передачи)</a>
+    <a href="{{ url_for('party_edit', party_id=party.id) }}" class="btn btn-secondary" style="margin-left:8px;">Редактировать приход</a>
+    <a href="{{ url_for('parties') }}" class="btn btn-secondary" style="margin-left:8px;">← К списку партий</a>
+    {% if can_delete %}
+    <form method="post" action="{{ url_for('party_delete_route', party_id=party.id) }}" style="display:inline; margin-left:8px;" onsubmit="return confirm('Удалить этот приход? Данные нельзя будет восстановить.');">
+        <button type="submit" class="btn btn-danger">Удалить приход</button>
+    </form>
+    {% else %}
+    <span style="margin-left:8px; color:#888;" title="По этой партии есть отгрузки">Удалить приход нельзя</span>
+    {% endif %}
+</p>
+{% endblock %}
